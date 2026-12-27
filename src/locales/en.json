@@ -409,5 +409,21 @@
  "ไม่พบเงินเข้าของคำสั่งซื้อ {0} จึงยังถอนยอดนี้ไม่ได้ กรุณาติดต่อผู้ดูแล": "No payment was found for order {0}, so it cannot be withdrawn yet. Please contact the admin",
  "พบเงินของคำสั่งซื้อ {0} แล้ว ถอนยอดนี้ได้ตามปกติ": "The payment for order {0} was found. You can withdraw it as usual",
  "ส่งสลิปแล้ว ร้านจะตรวจสอบและยืนยัน": "Slip sent. The shop will check it and confirm",
- "ยืนยันคำสั่งซื้อแล้ว จัดส่งได้เลย": "Order confirmed. You can ship it now"
+ "ยืนยันคำสั่งซื้อแล้ว จัดส่งได้เลย": "Order confirmed. You can ship it now",
+ "บันทึก %": "Save %",
+ "อีเมลแจ้งเตือน": "Email notifications",
+ "ส่งสำเนาทุกการแจ้งเตือนเข้าอีเมลของลูกค้า ร้านค้า และแอดมิน ผ่านบริการ Brevo": "Emails a copy of every notification to buyers, shops and admins through Brevo",
+ "เปิดใช้งานอยู่": "Turned on",
+ "ส่งครั้งล่าสุดไม่สำเร็จ: {0}": "The last email failed: {0}",
+ "อีเมลผู้ส่ง": "Sender email",
+ "อีเมลที่ยืนยันไว้ใน Brevo ลูกค้าและร้านค้าจะเห็นอีเมลนี้": "An address you verified in Brevo. Buyers and shops will see it",
+ "คีย์ API": "API key",
+ "คัดลอกจาก Brevo เว้นว่างเพื่อใช้คีย์เดิม": "Copy it from Brevo. Leave empty to keep the saved key",
+ "บันทึกและส่งอีเมลทดสอบ": "Save and send a test email",
+ "ปิดอีเมล": "Turn off",
+ "ส่งอีเมลทดสอบแล้ว กรุณาเช็กกล่องจดหมายและโฟลเดอร์สแปม": "Test email sent. Check your inbox and spam folder",
+ "อีเมลแจ้งเตือนพร้อมใช้งานแล้ว": "Email notifications are ready",
+ "ส่งอีเมลไม่สำเร็จ: {0}": "The email could not be sent: {0}",
+ "ปิดอีเมลแจ้งเตือนแล้ว": "Email notifications turned off",
+ "อีเมลไม่ถูกต้อง": "That email address is not valid"
 }

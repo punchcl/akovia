@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const { db } = require('../db');
 const m = require('../market');
+const mail = require('../mail');
 const auth = require('../auth');
 const { text, need, hundredths } = require('../form');
 const { isValidId } = require('../promptpay');
@@ -34,11 +35,13 @@ router.get('/partners', async (req, res) => res.page('admin/partners', 'พา�
 router.get('/shops', async (req, res) => res.page('admin/shops', 'ร้านค้า', {
   shops: await db.all("SELECT s.*, u.email FROM shops s JOIN users u ON u.id = s.owner_id ORDER BY s.status = 'pending' DESC, s.id DESC"), rate: await m.defaultRate(),
 }));
-router.post('/shops/:id/status', async (req, res) => res.act('/admin/shops', 'อัปเดตสถานะร้านแล้ว', () => m.decideShop(req.params.id, req.body.status)));
-router.post('/shops/:id/commission', async (req, res) => res.act('/admin/shops', 'บันทึกค่าคอมมิชชั่นแล้ว มีผลกับคำสั่งซื้อใหม่', async () => {
-  const bps = text(req.body.percent) === '' ? null : hundredths(req.body.percent, 'เปอร์เซ็นต์', { max: 10000 });
-  await db.run('UPDATE shops SET commission_bps = ? WHERE id = ?', bps, req.params.id);
-}));
+// The commission box and the status buttons share one form, so whatever was typed is kept whichever button is pressed.
+const saveRate = (id, percent) => db.run('UPDATE shops SET commission_bps = ? WHERE id = ?', text(percent) === '' ? null : hundredths(percent, 'เปอร์เซ็นต์', { max: 10000 }), id);
+router.post('/shops/:id/status', async (req, res) => res.act('/admin/shops', 'อัปเดตสถานะร้านแล้ว', () => db.tx(async () => {
+  if (req.body.percent !== undefined) await saveRate(req.params.id, req.body.percent);
+  await m.decideShop(req.params.id, req.body.status);
+})));
+router.post('/shops/:id/commission', async (req, res) => res.act('/admin/shops', 'บันทึกค่าคอมมิชชั่นแล้ว มีผลกับคำสั่งซื้อใหม่', () => saveRate(req.params.id, req.body.percent)));
 
 router.get('/orders', async (req, res) => res.page('admin/orders', 'การชำระเงินและคำสั่งซื้อ', {
   review: await db.all(`SELECT o.*, u.name AS buyer, u.email, (SELECT STRING_AGG(i.name || ' × ' || i.qty, ', ') FROM order_items i JOIN shop_orders so ON so.id = i.shop_order_id WHERE so.order_id = o.id) AS items,
@@ -61,7 +64,17 @@ router.get('/payouts', async (req, res) => {
 });
 router.post('/payouts/:id/paid', async (req, res) => res.act('/admin/payouts', 'บันทึกการโอนแล้ว', () => m.markPayoutPaid(req.params.id, need(req.body, 'reference', 'เลขอ้างอิงการโอน', 100))));
 
-router.get('/settings', async (req, res) => res.page('admin/settings', 'ตั้งค่าแพลตฟอร์ม', { cfg: await m.settings() }));
+router.get('/settings', async (req, res) => res.page('admin/settings', 'ตั้งค่าแพลตฟอร์ม', { cfg: { ...(await m.settings()), brevo_key: undefined }, hasKey: !!(await m.settings()).brevo_key }));
+// The key is never sent back to the browser: an empty box keeps the saved one.
+router.post('/settings/mail', async (req, res) => res.act('/admin/settings', 'ส่งอีเมลทดสอบแล้ว กรุณาเช็กกล่องจดหมายและโฟลเดอร์สแปม', async () => {
+  const from = need(req.body, 'mail_from', 'อีเมลผู้ส่ง', 200);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)) throw new UserError('อีเมลไม่ถูกต้อง');
+  const key = text(req.body.brevo_key, 300) || (await m.settings()).brevo_key;
+  if (!key) throw new UserError('กรุณากรอก{0}', 'คีย์ API');
+  try { await mail.send({ brevo_key: key, mail_from: from }, req.user.email, 'อีเมลแจ้งเตือนพร้อมใช้งานแล้ว', '/admin'); } catch (e) { throw new UserError('ส่งอีเมลไม่สำเร็จ: {0}', e.message); }
+  await db.tx(async () => { await m.setSetting('mail_from', from); await m.setSetting('brevo_key', key); await m.setSetting('mail_error', ''); });
+}));
+router.post('/settings/mail/off', async (req, res) => res.act('/admin/settings', 'ปิดอีเมลแจ้งเตือนแล้ว', () => m.setSetting('brevo_key', '')));
 router.post('/settings', async (req, res) => res.act('/admin/settings', 'บันทึกแล้ว', async () => {
   const bps = hundredths(req.body.percent, 'เปอร์เซ็นต์', { max: 10000 });
   const pp = text(req.body.promptpay_id).replace(/[-\s]/g, '');

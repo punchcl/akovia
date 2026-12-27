@@ -57,6 +57,8 @@ const db = {
   run: async (sql, ...args) => { const r = await send(sql, args); return { changes: r.rowCount, id: r.rows[0]?.id }; },
   // Joins the surrounding transaction if there is one.
   tx: (fn) => (current.getStore() ? fn() : transaction(fn)),
+  // Runs fn detached from the surrounding transaction, for work that outlives it.
+  outside: (fn) => current.exit(fn),
   close: () => close(),
 };
 
@@ -124,10 +126,12 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, id)',
   // The admin found that the money for this order never arrived: the shop cannot withdraw it.
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS money_missing BOOLEAN NOT NULL DEFAULT FALSE',
+  // TRUE while a copy still has to be emailed.
+  'ALTER TABLE notifications ADD COLUMN IF NOT EXISTS mail BOOLEAN NOT NULL DEFAULT FALSE',
   // Provinces were typed by hand before there was a list.
   "UPDATE shops SET province = 'กรุงเทพมหานคร' WHERE province IN ('กรุงเทพ', 'กรุงเทพฯ', 'กทม', 'กทม.')",
 ];
-const SETTINGS = { commission_bps: '1000', promptpay_id: '', bank_name: '', bank_account: '', bank_holder: '' };
+const SETTINGS = { commission_bps: '1000', promptpay_id: '', bank_name: '', bank_account: '', bank_holder: '', brevo_key: '', mail_from: '', mail_error: '' };
 const CATEGORIES = [
   ['guitar', 'กีตาร์และเบส', 'acoustic'],
   ['keys', 'คีย์บอร์ดและเปียโน', 'keyboard'],

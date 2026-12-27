@@ -56,7 +56,9 @@ test('full journey: apply, approve, list, buy from two shops, pay, ship, receive
   await s2.post('/sell', shopForm('ร้านสอง', '0'));
   assert.equal((await s1.get('/seller')).to, '/sell', 'pending shop has no back office');
   assert.equal((await s1.post('/admin/shops/1/status', { status: 'approved' })).status, 404, 'seller cannot approve themselves');
-  await admin.post('/admin/shops/1/status', { status: 'approved' });
+  await admin.post('/admin/shops/1/status', { status: 'approved', percent: '0' });
+  assert.equal((await db.get('SELECT commission_bps FROM shops WHERE id = 1')).commission_bps, 0, 'the rate typed next to the approve button is kept');
+  await admin.post('/admin/shops/1/commission', { percent: '' });
   await admin.post('/admin/shops/2/status', { status: 'approved' });
   await admin.post('/admin/shops/2/commission', { percent: '7.5' });
 

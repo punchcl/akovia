@@ -1,6 +1,7 @@
 const { db, migrate } = require('./src/db');
 const app = require('./src/app');
 const { sweep } = require('./src/market');
+const mail = require('./src/mail');
 const { createUser } = require('./src/auth');
 
 (async () => {
@@ -11,7 +12,7 @@ const { createUser } = require('./src/auth');
     await createUser({ email: ADMIN_EMAIL.trim(), password: ADMIN_PASSWORD, name: 'ผู้ดูแลระบบ', isAdmin: true });
     console.log('สร้างบัญชีแอดมินแล้ว');
   }
-  const clean = () => sweep().catch((e) => console.error('sweep failed:', e));
+  const clean = () => sweep().catch((e) => console.error('sweep failed:', e)).then(() => { mail.flush(); });
   await clean();
   setInterval(clean, 3600e3).unref();
   const port = Number(process.env.PORT) || 3000;
