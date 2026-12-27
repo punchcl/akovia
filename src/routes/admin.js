@@ -19,7 +19,16 @@ router.get('/', async (req, res) => res.page('admin/home', 'ภาพรวม�
     (SELECT COUNT(*) FROM shop_orders WHERE status='disputed') AS disputes`),
   top: await db.all(`SELECT s.name, COUNT(*) AS n, SUM(so.subtotal) AS sales, SUM(so.commission) AS commission FROM shop_orders so JOIN shops s ON s.id = so.shop_id
     WHERE so.status IN ('to_ship','shipped','disputed','completed') GROUP BY s.id ORDER BY sales DESC LIMIT 10`),
+  partners: (await db.get("SELECT COUNT(*) AS n FROM shops WHERE status = 'approved'")).n,
   cfg: await m.settings(),
+}));
+
+// Shops that sell with us, and how to reach them.
+router.get('/partners', async (req, res) => res.page('admin/partners', 'พาร์ตเนอร์', {
+  partners: await db.all(`SELECT s.id, s.name, s.province, s.phone, s.status, s.created_at, u.name AS owner, u.email,
+    (SELECT COUNT(*) FROM products p WHERE p.shop_id = s.id AND p.active = 1) AS products,
+    (SELECT COUNT(*) FROM shop_orders so WHERE so.shop_id = s.id AND so.status IN ('to_ship','shipped','disputed','completed')) AS orders
+    FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.status IN ('approved','suspended') ORDER BY s.status, s.name`),
 }));
 
 router.get('/shops', async (req, res) => res.page('admin/shops', 'ร้านค้า', {
@@ -32,8 +41,8 @@ router.post('/shops/:id/commission', async (req, res) => res.act('/admin/shops',
 }));
 
 router.get('/orders', async (req, res) => res.page('admin/orders', 'การชำระเงินและคำสั่งซื้อ', {
-  review: await db.all("SELECT o.*, u.name AS buyer FROM orders o JOIN users u ON u.id = o.user_id WHERE payment_status = 'review' ORDER BY o.id"),
-  parts: await db.all(`SELECT so.*, o.code, o.created_at, o.recipient, o.phone, s.name AS shop_name FROM shop_orders so JOIN orders o ON o.id = so.order_id JOIN shops s ON s.id = so.shop_id
+  review: await db.all("SELECT o.*, u.name AS buyer, u.email, (SELECT STRING_AGG(i.name || ' × ' || i.qty, ', ') FROM order_items i JOIN shop_orders so ON so.id = i.shop_order_id WHERE so.order_id = o.id) AS items FROM orders o JOIN users u ON u.id = o.user_id WHERE payment_status = 'review' ORDER BY o.id"),
+  parts: await db.all(`SELECT so.*, o.code, o.payment_status, o.created_at, o.recipient, o.phone, s.name AS shop_name FROM shop_orders so JOIN orders o ON o.id = so.order_id JOIN shops s ON s.id = so.shop_id
     ORDER BY so.status = 'disputed' DESC, so.id DESC LIMIT 200`),
 }));
 router.post('/orders/:id/confirm', async (req, res) => res.act('/admin/orders', 'ยืนยันการชำระเงินแล้ว ร้านค้าเริ่มจัดส่งได้', () => m.confirmPayment(req.params.id)));

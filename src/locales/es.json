@@ -314,5 +314,8 @@
  "ร้าน {0} ถูกระงับชั่วคราว กรุณาติดต่อผู้ดูแล": "{0} está suspendida por ahora. Contacta con el administrador",
  "คำสั่งซื้อ {0} ถูกยกเลิก เพราะไม่ได้ชำระเงินในเวลา": "El pedido {0} se canceló porque no se pagó a tiempo",
  "มีร้านใหม่สมัคร: {0} รออนุมัติ": "Nueva solicitud de tienda: {0}, pendiente de aprobación",
- "สถานะไม่ถูกต้อง": "Estado no válido"
+ "สถานะไม่ถูกต้อง": "Estado no válido",
+ "มีคนสั่งสินค้าของคุณ คำสั่งซื้อ {0} รอตรวจยอดโอน อย่าเพิ่งจัดส่ง": "Alguien compró en tu tienda. El pedido {0} espera la verificación del pago; no lo envíes todavía",
+ "ลูกค้าส่งสลิปแล้ว ทีมงานกำลังตรวจยอดโอน กรุณารอยืนยันก่อนจัดส่ง": "El comprador envió el comprobante y estamos verificando el pago. Espera la confirmación antes de enviar",
+ "พาร์ตเนอร์": "Socios"
 }

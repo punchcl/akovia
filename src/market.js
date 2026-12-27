@@ -90,8 +90,9 @@ const inPart = (soId) => db.get(PEOPLE + ' WHERE so.id = ?', soId);
 
 const attachSlip = (orderId, slip) => db.tx(async () => {
   await must(db.run("UPDATE orders SET slip = ?, payment_status = 'review', payment_note = '' WHERE id = ? AND payment_status = 'awaiting'", slip, orderId));
-  const [{ code }] = await inOrder(orderId);
-  await notifyAdmins('/admin/orders', 'มีสลิปใหม่รอตรวจ คำสั่งซื้อ {0}', code);
+  const parts = await inOrder(orderId);
+  await notifyAdmins('/admin/orders', 'มีสลิปใหม่รอตรวจ คำสั่งซื้อ {0}', parts[0].code);
+  await notify(parts.map((p) => p.owner), '/seller/orders', 'มีคนสั่งสินค้าของคุณ คำสั่งซื้อ {0} รอตรวจยอดโอน อย่าเพิ่งจัดส่ง', parts[0].code);
 });
 
 const confirmPayment = (orderId) => db.tx(async () => {

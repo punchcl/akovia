@@ -20,7 +20,7 @@
 <% if (area === 'public') { %><nav class="cats" aria-label="หมวดหมู่สินค้า"><div class="wrap"><% CATEGORIES.forEach(([slug, name]) => { const on = path === '/products' && query.cat === slug; %><a href="/products?cat=<%= slug %>" <% if (on) { %>class="on" aria-current="page"<% } %>><%= t(name) %></a><% }) %></div></nav><% } %>
 </header>
 <% const tabs = area === 'seller' ? [['/seller','ภาพรวม'],['/seller/orders','คำสั่งซื้อ'],['/seller/products','สินค้า'],['/seller/payouts','รายได้'],['/seller/settings','ตั้งค่าร้าน']]
-  : area === 'admin' ? [['/admin','ภาพรวม'],['/admin/orders','การชำระเงินและคำสั่งซื้อ'],['/admin/shops','ร้านค้า'],['/admin/payouts','โอนเงินให้ร้าน'],['/admin/settings','ตั้งค่า']] : [];
+  : area === 'admin' ? [['/admin','ภาพรวม'],['/admin/orders','การชำระเงินและคำสั่งซื้อ'],['/admin/partners','พาร์ตเนอร์'],['/admin/shops','ร้านค้า'],['/admin/payouts','โอนเงินให้ร้าน'],['/admin/settings','ตั้งค่า']] : [];
 const here = (area === 'public' ? '' : '/' + area) + (path === '/' ? '' : path); %>
 <% if (tabs.length) { %><nav class="tabs" aria-label="เมนูจัดการ"><div class="wrap"><% tabs.forEach(([href, label], i) => { const on = i ? here.startsWith(href) : here === href; %><a href="<%= href %>" <% if (on) { %>class="on" aria-current="page"<% } %>><%= label %></a><% }) %></div></nav><% } %>
 <% if (flash) { %><div class="flash <%= flash.kind === 'bad' ? 'bad' : '' %>" role="status"><div class="wrap"><%= flash.text %></div></div><% } %>

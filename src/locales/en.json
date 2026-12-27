@@ -370,5 +370,17 @@
  "ใบสมัครร้าน {0} ไม่ผ่านการอนุมัติ แก้ไขแล้วส่งใหม่ได้": "The application for {0} was not approved. You can edit it and send it again",
  "ร้าน {0} ถูกระงับชั่วคราว กรุณาติดต่อผู้ดูแล": "{0} is suspended for now. Please contact the admin",
  "คำสั่งซื้อ {0} ถูกยกเลิก เพราะไม่ได้ชำระเงินในเวลา": "Order {0} was cancelled because it was not paid in time",
- "มีร้านใหม่สมัคร: {0} รออนุมัติ": "New shop application: {0}, waiting for approval"
+ "มีร้านใหม่สมัคร: {0} รออนุมัติ": "New shop application: {0}, waiting for approval",
+ "มีคนสั่งสินค้าของคุณ คำสั่งซื้อ {0} รอตรวจยอดโอน อย่าเพิ่งจัดส่ง": "Someone ordered from you. Order {0} is waiting for the payment check, so do not ship yet",
+ "ลูกค้าส่งสลิปแล้ว ทีมงานกำลังตรวจยอดโอน กรุณารอยืนยันก่อนจัดส่ง": "The buyer sent a slip and we are checking the payment. Please wait for confirmation before shipping",
+ "พาร์ตเนอร์": "Partners",
+ "ร้านพาร์ตเนอร์ทั้งหมด": "Partner shops:",
+ "ดูช่องทางติดต่อ": "See contact details",
+ "บัญชีผู้ซื้อ {0} ({1})": "Buyer account {0} ({1})",
+ "จัดส่งถึง {0} · {1} {2}": "Ship to {0} \u00b7 {1} {2}",
+ "ตอนนี้มีร้านที่ขายกับเรา": "Shops selling with us now:",
+ "ยังไม่มีพาร์ตเนอร์ เมื่ออนุมัติร้านแล้วจะแสดงที่นี่": "No partners yet. Shops appear here once you approve them",
+ "ผู้ติดต่อ": "Contact",
+ "โทร": "Phone",
+ "{0} · สมัครเมื่อ {1}": "{0} \u00b7 joined {1}"
 }

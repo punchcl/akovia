@@ -71,8 +71,8 @@ router.post('/products/:id/toggle', own, async (req, res) => res.act('/seller/pr
 
 // ---- orders
 router.get('/orders', async (req, res) => {
-  const orders = await db.all(`SELECT so.*, o.code, o.paid_at, o.recipient, o.phone, o.address FROM shop_orders so JOIN orders o ON o.id = so.order_id
-    WHERE shop_id = ? AND so.status NOT IN ('awaiting','cancelled') ORDER BY so.status = 'to_ship' DESC, so.id DESC LIMIT 200`, req.shop.id);
+  const orders = await db.all(`SELECT so.*, o.code, o.created_at, o.payment_status, o.paid_at, o.recipient, o.phone, o.address FROM shop_orders so JOIN orders o ON o.id = so.order_id
+    WHERE shop_id = ? AND (so.status NOT IN ('awaiting','cancelled') OR o.payment_status = 'review') ORDER BY so.status = 'to_ship' DESC, o.payment_status = 'review' DESC, so.id DESC LIMIT 200`, req.shop.id);
   for (const o of orders) o.items = await db.all('SELECT * FROM order_items WHERE shop_order_id = ?', o.id);
   return res.page('seller/orders', 'คำสั่งซื้อ', { orders });
 });

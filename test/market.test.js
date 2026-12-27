@@ -87,7 +87,13 @@ test('full journey: apply, approve, list, buy from two shops, pay, ship, receive
   assert.equal((await admin.get(`/orders/${o.code}/slip`)).status, 200);
   await s1.post(`/seller/orders/${a.id}/ship`, { carrier: 'x', tracking: 'y' });
   assert.equal((await partsOf(o.id))[0].status, 'awaiting', 'cannot ship before payment');
+  const early = (await s1.get('/seller/orders')).text;
+  assert.match(early, /รอยืนยันก่อนจัดส่ง/, 'the shop sees the order as soon as the slip is in');
+  assert.match(early, /0899999999/);
+  assert.doesNotMatch(early, /name="tracking"/, 'but cannot ship yet');
+  assert.match((await admin.get('/admin/orders')).text, /0899999999/);
   await admin.post(`/admin/orders/${o.id}/confirm`);
+  assert.match((await s1.get('/seller/orders')).text, /name="tracking"/);
   await s2.post(`/seller/orders/${a.id}/ship`, { carrier: 'x', tracking: 'y' });
   assert.equal((await partsOf(o.id))[0].status, 'to_ship', "cannot ship another shop's parcel");
   await s1.post(`/seller/orders/${a.id}/ship`, { carrier: 'x', tracking: 'y' });
@@ -113,7 +119,7 @@ test('full journey: apply, approve, list, buy from two shops, pay, ship, receive
 test('everyone involved is told, once, and only about their own business', async () => {
   const list = async (who) => (await db.all('SELECT n.message, n.args FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.email = ? ORDER BY n.id', who + '@x.test')).map((n) => JSON.parse(n.args).reduce((s, a, i) => s.replace(`{${i}}`, a), n.message).replace(/AK\w{10}/g, 'AK'));
   assert.deepEqual(await list('admin'), ['มีร้านใหม่สมัคร: ร้านหนึ่ง รออนุมัติ', 'มีร้านใหม่สมัคร: ร้านสอง รออนุมัติ', 'มีคำสั่งซื้อใหม่ AK รอลูกค้าชำระเงิน', 'มีสลิปใหม่รอตรวจ คำสั่งซื้อ AK', 'ร้าน ร้านหนึ่ง ขอถอนเงิน']);
-  assert.deepEqual(await list('s1'), ['ร้าน ร้านหนึ่ง ได้รับการอนุมัติแล้ว เริ่มลงสินค้าได้เลย', 'มีคำสั่งซื้อใหม่ AK ชำระเงินแล้ว กรุณาจัดส่ง', 'คำสั่งซื้อ AK สำเร็จแล้ว ถอนเงินได้', 'โอนเงินเข้าบัญชีร้านของคุณแล้ว เลขอ้างอิง REF']);
+  assert.deepEqual(await list('s1'), ['ร้าน ร้านหนึ่ง ได้รับการอนุมัติแล้ว เริ่มลงสินค้าได้เลย', 'มีคนสั่งสินค้าของคุณ คำสั่งซื้อ AK รอตรวจยอดโอน อย่าเพิ่งจัดส่ง', 'มีคำสั่งซื้อใหม่ AK ชำระเงินแล้ว กรุณาจัดส่ง', 'คำสั่งซื้อ AK สำเร็จแล้ว ถอนเงินได้', 'โอนเงินเข้าบัญชีร้านของคุณแล้ว เลขอ้างอิง REF']);
   assert.deepEqual(await list('buyer'), ['ยืนยันการชำระเงินแล้ว คำสั่งซื้อ AK กำลังเตรียมจัดส่ง', 'ร้านหนึ่ง จัดส่งคำสั่งซื้อ AK แล้ว เลขพัสดุ y', 'คืนเงินคำสั่งซื้อ AK แล้ว']);
   assert.deepEqual(await list('other'), []);
   const { buyer } = people;
@@ -203,9 +209,13 @@ test('every page renders', async () => {
   for (const [who, urls] of Object.entries({
     buyer: ['/', '/products', '/products?cat=guitar&condition=new&min=1&max=99999&sort=cheap', '/products/1', '/shops/1', '/cart', '/orders', '/sell', '/notifications'],
     s1: ['/seller', '/seller/orders', '/seller/products', '/seller/products/new', '/seller/products/1', '/seller/payouts', '/seller/settings'],
-    admin: ['/admin', '/admin/orders', '/admin/shops', '/admin/payouts', '/admin/settings'],
+    admin: ['/admin', '/admin/orders', '/admin/partners', '/admin/shops', '/admin/payouts', '/admin/settings'],
   })) for (const u of urls) assert.equal((await people[who].get(u)).status, 200, u);
   assert.equal((await people.buyer.get('/admin')).status, 404);
+  assert.equal((await people.s1.get('/admin/partners')).status, 404, 'contact details are for the admin only');
+  const partners = (await people.admin.get('/admin/partners')).text;
+  assert.match(partners, /<strong>2<\/strong>/);
+  assert.match(partners, /mailto:s1@x\.test/);
   assert.equal((await people.buyer.get('/nope')).status, 404);
   assert.equal((await people.buyer.get('/products/abc')).status, 404);
   assert.equal((await people.buyer.get('/trust')).status, 200);
