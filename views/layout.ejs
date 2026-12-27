@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="<%= htmlLang %>">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title><%= title %> | <%= SITE %></title><meta name="description" content="<%= SITE %> <%= SLOGAN %> ตลาดเครื่องดนตรีมือหนึ่งและมือสอง">
+<meta name="theme-color" content="#08090b"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <a class="brand" href="/"><img src="/favicon.svg" alt=""><span><b><%= SITE %></b><small><%= SLOGAN %></small></span></a>
+  <form class="search" action="/products" role="search"><input type="search" name="q" value="<%= query.q || '' %>" placeholder="ค้นหาเครื่องดนตรีหรืออุปกรณ์" aria-label="ค้นหาสินค้า"><button>ค้นหา</button></form>
+  <nav aria-label="บัญชี">
+    <% if (user && user.is_admin) { %><a href="/admin">แอดมิน</a><% } %>
+    <a href="<%= shop ? '/seller' : '/sell' %>"><%= shop ? 'ร้านของฉัน' : 'เปิดร้าน' %></a>
+    <% if (user) { %><a href="/orders">คำสั่งซื้อ</a><form action="/logout" method="post"><button>ออกจากระบบ</button></form>
+    <% } else { %><a href="/login">เข้าสู่ระบบ</a><% } %>
+    <form class="lang" action="/lang"><input type="hidden" name="next" value="<%= url %>"><select name="set" aria-label="Language / ภาษา" data-autosubmit><% for (const [code, name] of Object.entries(LANGS)) { %><option value="<%= code %>" lang="<%= code %>" <%= code === lang ? 'selected' : '' %>><%= name %></option><% } %></select><noscript><button>OK</button></noscript></form>
+    <a href="/cart">ตะกร้า<% if (cartCount) { %><span class="count"><%= cartCount %></span><% } %></a>
+  </nav></div>
+<% if (area === 'public') { %><nav class="cats" aria-label="หมวดหมู่สินค้า"><div class="wrap"><% CATEGORIES.forEach(([slug, name]) => { const on = path === '/products' && query.cat === slug; %><a href="/products?cat=<%= slug %>" <% if (on) { %>class="on" aria-current="page"<% } %>><%= t(name) %></a><% }) %></div></nav><% } %>
+</header>
+<% const tabs = area === 'seller' ? [['/seller','ภาพรวม'],['/seller/orders','คำสั่งซื้อ'],['/seller/products','สินค้า'],['/seller/payouts','รายได้'],['/seller/settings','ตั้งค่าร้าน']]
+  : area === 'admin' ? [['/admin','ภาพรวม'],['/admin/orders','การชำระเงินและคำสั่งซื้อ'],['/admin/shops','ร้านค้า'],['/admin/payouts','โอนเงินให้ร้าน'],['/admin/settings','ตั้งค่า']] : [];
+const here = (area === 'public' ? '' : '/' + area) + (path === '/' ? '' : path); %>
+<% if (tabs.length) { %><nav class="tabs" aria-label="เมนูจัดการ"><div class="wrap"><% tabs.forEach(([href, label], i) => { const on = i ? here.startsWith(href) : here === href; %><a href="<%= href %>" <% if (on) { %>class="on" aria-current="page"<% } %>><%= label %></a><% }) %></div></nav><% } %>
+<% if (flash) { %><div class="flash <%= flash.kind === 'bad' ? 'bad' : '' %>" role="status"><div class="wrap"><%= flash.text %></div></div><% } %>
+<main><%- body %></main>
+<footer><div class="wrap cols4"><div><b><%= SITE %></b><%= SLOGAN %><br>ตลาดเครื่องดนตรีและอุปกรณ์ดนตรี<br>ราคาทั้งหมดเป็นเงินบาทไทย (THB)<br>จัดส่งเฉพาะที่อยู่ในประเทศไทย</div>
+<nav aria-label="สำหรับผู้ซื้อ"><h3>ซื้อ</h3><a href="/products">สินค้าทั้งหมด</a><a href="/orders">ติดตามคำสั่งซื้อ</a><a href="/trust">การคุ้มครองผู้ซื้อ</a></nav>
+<nav aria-label="สำหรับร้านค้า"><h3>ขาย</h3><a href="/sell">เปิดร้านกับเรา</a><a href="/seller">จัดการร้าน</a></nav></div></footer>
+</body></html>

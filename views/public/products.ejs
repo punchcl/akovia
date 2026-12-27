@@ -1,0 +1,10 @@
+<div class="wrap page">
+  <div class="head"><div><h1><%= title %></h1><p class="soft"><%= count %> รายการ</p></div>
+  <form class="filters"><input type="hidden" name="q" value="<%= f.q %>"><input type="hidden" name="cat" value="<%= f.cat %>">
+    <label>สภาพ<select name="condition"><option value="">ทั้งหมด</option><option value="new" <%= f.condition==='new'?'selected':'' %>>มือหนึ่ง</option><option value="used" <%= f.condition==='used'?'selected':'' %>>มือสอง</option></select></label>
+    <label>ราคาต่ำสุด<input name="min" inputmode="numeric" value="<%= f.min %>"></label><label>ราคาสูงสุด<input name="max" inputmode="numeric" value="<%= f.max %>"></label>
+    <label>เรียงตาม<select name="sort"><% [['new','ใหม่ล่าสุด'],['cheap','ราคาต่ำไปสูง'],['expensive','ราคาสูงไปต่ำ']].forEach(([k,l]) => { %><option value="<%= k %>" <%= f.sort===k?'selected':'' %>><%= l %></option><% }) %></select></label>
+    <button class="btn">กรอง</button></form></div>
+  <% if (products.length) { %><%- include('_cards', { products }) %><% } else { %><p class="panel">ไม่พบสินค้าที่ตรงกับเงื่อนไข <a href="/products">ล้างตัวกรองทั้งหมด</a></p><% } %>
+  <% if (pages > 1) { %><nav class="row" aria-label="หน้า"><% for (let n = 1; n <= pages; n++) { %><a class="btn sm <%= n === page ? '' : 'line' %>" href="<%= href({ page: n }) %>"><%= n %></a><% } %></nav><% } %>
+</div>

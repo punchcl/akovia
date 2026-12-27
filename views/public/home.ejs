@@ -1,0 +1,17 @@
+<section class="hero"><img class="art-hero" src="/hero.svg" alt=""><div class="wrap copy">
+  <h1><%= SLOGAN %></h1>
+  <p>เครื่องดนตรีมือหนึ่งและมือสอง จากร้านที่เราตรวจสอบก่อนเปิดขายทุกร้าน</p>
+  <div class="go"><a class="btn" href="/products">เลือกดูสินค้า</a><a class="btn line" href="/sell">เปิดร้านกับเรา</a></div>
+</div></section>
+<section class="trust" aria-label="การคุ้มครองผู้ซื้อ"><div class="wrap">
+  <div><h3>เงินถึงร้านเมื่อคุณได้ของ</h3><p class="soft">เราพักเงินไว้จนคุณยืนยันรับสินค้า หรือครบ 7 วันหลังจัดส่ง</p></div>
+  <div><h3>มีปัญหา แจ้งได้ก่อนเงินออก</h3><p class="soft">เงินจะถูกพักต่อจนกว่าทีมงานจะตัดสิน <a href="/trust">อ่านรายละเอียด</a></p></div>
+  <div><h3>จ่ายครั้งเดียว หลายร้าน</h3><p class="soft">รวมของจากทุกร้านในตะกร้าเดียว ติดตามพัสดุได้ที่เดียว</p></div>
+</div></section>
+<div class="wrap">
+  <section class="section"><h2>เลือกตามประเภท</h2><div class="types"><% categories.forEach((c) => { %><a href="/products?cat=<%= c.slug %>"><div class="pic"><img class="art" src="/art/<%= c.art %>.svg" alt=""></div><span><%= t(c.name) %></span></a><% }) %></div></section>
+  <section class="section"><div class="head"><h2>เพิ่งลงขาย</h2><a href="/products">ดูทั้งหมด</a></div>
+    <% if (latest.length) { %><%- include('_cards', { products: latest }) %><% } else { %><p class="soft">ยังไม่มีสินค้า <a href="/sell">เปิดร้านแล้วลงขายเป็นร้านแรก</a></p><% } %></section>
+  <% if (shops.length) { %><section class="section"><h2>ร้านค้า</h2><div class="shops"><% shops.forEach((s) => { %><a href="/shops/<%= s.id %>"><h3><%= s.name %></h3><span class="soft small"><%= s.province %> · <%= s.n %> รายการ</span></a><% }) %></div></section><% } %>
+</div>
+<section class="sellband"><div class="wrap"><div><h2>มีร้านดนตรี หรือเครื่องที่อยากขาย?</h2><p>ลงขายฟรี แพลตฟอร์มหัก <%= pct(rate) %> จากราคาสินค้าเมื่อขายได้เท่านั้น</p></div><a class="btn" href="/sell">สมัครเปิดร้าน</a></div></section>

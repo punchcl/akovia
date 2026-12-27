@@ -1,0 +1,220 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+// Uses a throwaway in-process Postgres. Set TEST_DATABASE_URL (an EMPTY database) to test against a server.
+delete process.env.DATABASE_URL;
+if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'market-'));
+const { db, migrate } = require('../src/db');
+const m = require('../src/market');
+const { createUser } = require('../src/auth');
+const { payload, crc16 } = require('../src/promptpay');
+const app = require('../src/app');
+
+let server, base;
+const people = {};
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+// A tiny browser: keeps cookies and sends Origin.
+function client() {
+  const jar = {};
+  const go = async (method, url, body) => {
+    const r = await fetch(base + url, { method, body, redirect: 'manual', headers: { 'accept-language': 'th', origin: base, cookie: Object.entries(jar).map((e) => e.join('=')).join('; ') } });
+    for (const c of r.headers.getSetCookie()) { const [k, v] = c.split(';')[0].split('='); if (v) jar[k] = v; else delete jar[k]; }
+    return { status: r.status, to: r.headers.get('location'), text: await r.text() };
+  };
+  return { get: (u) => go('GET', u), post: (u, b = {}) => go('POST', u, b instanceof FormData ? b : new URLSearchParams(b)) };
+}
+const slip = (buf = PNG) => { const f = new FormData(); f.set('image', new Blob([buf]), 'slip.png'); return f; };
+const stock = async (id) => (await db.get('SELECT stock FROM products WHERE id = ?', id)).stock;
+const lastOrder = () => db.get('SELECT * FROM orders ORDER BY id DESC LIMIT 1');
+const partsOf = (id) => db.all('SELECT * FROM shop_orders WHERE order_id = ? ORDER BY shop_id', id);
+
+before(async () => {
+  await migrate();
+  server = app.listen(0);
+  await new Promise((r) => server.once('listening', r));
+  base = `http://localhost:${server.address().port}`;
+  await createUser({ email: 'admin@x.test', name: 'A', password: 'password1', isAdmin: true });
+  for (const n of ['s1', 's2', 'buyer', 'other']) {
+    people[n] = client();
+    assert.equal((await people[n].post('/register', { email: n + '@x.test', name: n, password: 'password1' })).status, 303);
+  }
+  people.admin = client();
+  await people.admin.post('/login', { email: 'admin@x.test', password: 'password1' });
+});
+after(async () => { server.close(); await db.close(); fs.rmSync(process.env.DATA_DIR, { recursive: true }); });
+
+const shopForm = (name, fee) => ({ name, province: 'กรุงเทพ', phone: '0812345678', bank_name: 'ธ', bank_account: '1234567890', bank_holder: 'ก', shipping_fee: fee });
+const productForm = (name, price, qty, photos = 1) => { const f = new FormData(); for (let i = 0; i < photos; i++) f.append('images', new Blob([PNG]), 'a.png'); for (const [k, v] of Object.entries({ name, price, stock: qty, category_id: 1, condition: 'new' })) f.set(k, v); return f; };
+
+test('full journey: apply, approve, list, buy from two shops, pay, ship, receive, withdraw', async () => {
+  const { s1, s2, buyer, other, admin } = people;
+  await s1.post('/sell', shopForm('ร้านหนึ่ง', '50'));
+  await s2.post('/sell', shopForm('ร้านสอง', '0'));
+  assert.equal((await s1.get('/seller')).to, '/sell', 'pending shop has no back office');
+  assert.equal((await s1.post('/admin/shops/1/status', { status: 'approved' })).status, 404, 'seller cannot approve themselves');
+  await admin.post('/admin/shops/1/status', { status: 'approved' });
+  await admin.post('/admin/shops/2/status', { status: 'approved' });
+  await admin.post('/admin/shops/2/commission', { percent: '7.5' });
+
+  assert.equal((await s1.post('/seller/products/new', productForm('กีตาร์', '999.99', '3'))).to, '/seller/products');
+  await s2.post('/seller/products/new', productForm('กลอง', '2,000', '1'));
+  assert.equal((await s2.post('/seller/products/1', productForm('แฮ็ก', '1', '1'))).status, 404, "cannot edit another shop's product");
+  assert.match((await buyer.get('/products?q=กีตาร์')).text, /999\.99/);
+
+  await buyer.post('/cart', { product_id: 1, qty: 2, mode: 'add' });
+  await buyer.post('/cart', { product_id: 2, qty: 1, mode: 'add' });
+  const address = { recipient: 'ข', phone: '0899999999', address: 'บ้าน' };
+  assert.match((await buyer.post('/checkout', { ...address, total: 1 })).text, /ราคาหรือจำนวนสินค้าเปลี่ยนไป/);
+  const total = 199998 + 5000 + 200000;
+  await buyer.post('/checkout', { ...address, total });
+  const o = await lastOrder();
+  assert.equal(o.total, total);
+  assert.deepEqual([await stock(1), await stock(2)], [1, 0]);
+  const [a, b] = await partsOf(o.id);
+  assert.deepEqual([a.commission, a.net], [20000, 199998 - 20000 + 5000]); // 10% of 1,999.98, shipping untouched
+  assert.deepEqual([b.commission, b.net], [15000, 185000]);
+  assert.equal(a.commission + a.net + b.commission + b.net, total, 'nothing lost in the split');
+
+  assert.equal((await other.get('/orders/' + o.code)).status, 404);
+  await buyer.post(`/orders/${o.code}/slip`, slip(Buffer.from('<svg onload=alert(1)>')));
+  assert.equal((await lastOrder()).payment_status, 'awaiting', 'non-image refused');
+  await buyer.post(`/orders/${o.code}/slip`, slip());
+  assert.equal((await other.get(`/orders/${o.code}/slip`)).status, 404, 'slips are private');
+  assert.equal((await admin.get(`/orders/${o.code}/slip`)).status, 200);
+  await s1.post(`/seller/orders/${a.id}/ship`, { carrier: 'x', tracking: 'y' });
+  assert.equal((await partsOf(o.id))[0].status, 'awaiting', 'cannot ship before payment');
+  await admin.post(`/admin/orders/${o.id}/confirm`);
+  await s2.post(`/seller/orders/${a.id}/ship`, { carrier: 'x', tracking: 'y' });
+  assert.equal((await partsOf(o.id))[0].status, 'to_ship', "cannot ship another shop's parcel");
+  await s1.post(`/seller/orders/${a.id}/ship`, { carrier: 'x', tracking: 'y' });
+
+  await s1.post('/seller/payouts');
+  assert.equal((await db.get('SELECT COUNT(*) n FROM payouts')).n, 0, 'no withdrawal before delivery');
+  await other.post(`/orders/${o.code}/${a.id}/received`);
+  assert.equal((await partsOf(o.id))[0].status, 'shipped');
+  await buyer.post(`/orders/${o.code}/${a.id}/received`);
+  await s1.post('/seller/payouts');
+  await s1.post('/seller/payouts');
+  const payouts = await db.all('SELECT * FROM payouts');
+  assert.equal(payouts.length, 1, 'cannot withdraw twice');
+  assert.equal(payouts[0].amount, a.net);
+  await admin.post('/admin/payouts/1/paid', { reference: 'REF' });
+  assert.equal((await db.get('SELECT status FROM payouts')).status, 'paid');
+
+  await admin.post(`/admin/parts/${b.id}/refund`);
+  assert.equal((await partsOf(o.id))[1].status, 'refunded');
+  assert.equal(await stock(2), 1);
+});
+
+test('commission rate is frozen on existing orders', async () => {
+  const buyer = (await db.get("SELECT id FROM users WHERE email = 'buyer@x.test'")).id;
+  const cart = new Map([[1, 1]]);
+  await m.placeOrder(buyer, cart, { recipient: 'x', phone: 'x', address: 'x' }, (await m.priceCart(cart)).total);
+  const o = await lastOrder();
+  await m.setSetting('commission_bps', 5000);
+  assert.equal((await partsOf(o.id))[0].commission_bps, 1000);
+  await m.setSetting('commission_bps', 1000);
+  assert.equal(await stock(1), 0);
+  await assert.rejects(() => m.placeOrder(buyer, cart, {}, 1), m.UserError);
+  await m.sweep(Date.now() + 25 * 3600e3);
+  assert.equal((await lastOrder()).payment_status, 'cancelled', 'unpaid orders expire');
+  assert.equal(await stock(1), 1, 'and give the stock back');
+});
+
+test('disputed orders are held until the admin decides', async () => {
+  const buyer = (await db.get("SELECT id FROM users WHERE email = 'buyer@x.test'")).id;
+  const cart = new Map([[1, 1]]);
+  await m.placeOrder(buyer, cart, { recipient: 'x', phone: 'x', address: 'x' }, (await m.priceCart(cart)).total);
+  const o = await lastOrder();
+  await m.attachSlip(o.id, 'x.png'); await m.confirmPayment(o.id);
+  const [p] = await partsOf(o.id);
+  await m.ship(p.id, p.shop_id, 'c', 't'); await m.dispute(p.id, 'พัง');
+  await m.sweep(Date.now() + 30 * 24 * 3600e3);
+  assert.equal((await partsOf(o.id))[0].status, 'disputed');
+  assert.equal((await m.balance(p.shop_id)).available, 0);
+  await m.complete(p.id, 'disputed');
+  assert.equal((await m.balance(p.shop_id)).available, p.net);
+  await assert.rejects(() => m.refund(p.id), m.UserError);
+});
+
+test('simultaneous buyers and withdrawals', async () => {
+  const buyer = (await db.get("SELECT id FROM users WHERE email = 'buyer@x.test'")).id;
+  const cart = new Map([[2, 1]]); // one left
+  const { total } = await m.priceCart(cart);
+  const tries = await Promise.allSettled(Array.from({ length: 6 }, () => m.placeOrder(buyer, cart, { recipient: 'x', phone: 'x', address: 'x' }, total)));
+  assert.equal(tries.filter((t) => t.status === 'fulfilled').length, 1, 'the last item sells once');
+  assert.equal(await stock(2), 0);
+  const { available } = await m.balance(1);
+  assert.ok(available > 0);
+  const before = (await db.get('SELECT COALESCE(SUM(amount), 0) AS n FROM payouts')).n;
+  const asks = await Promise.allSettled(Array.from({ length: 6 }, () => m.requestPayout(1)));
+  assert.equal(asks.filter((t) => t.status === 'fulfilled').length, 1);
+  assert.equal((await db.get('SELECT SUM(amount) AS n FROM payouts')).n - before, available);
+});
+
+test('product photos are stored and served, slips are not public', async () => {
+  const { s1 } = people;
+  const latest = () => db.get('SELECT id, name, images FROM products ORDER BY id DESC LIMIT 1');
+  const count = async () => (await db.get("SELECT COUNT(*) AS n FROM files WHERE kind = 'product'")).n;
+  const start = await count();
+  assert.match((await s1.post('/seller/products/new', productForm('ไม่มีรูป', '10', '1', 0))).text, /อย่างน้อย 1 รูป/);
+  assert.match((await s1.post('/seller/products/new', productForm('หกรูป', '10', '1', 6))).text, /ไม่เกิน 5 รูป/);
+  assert.equal(await count(), start, 'refused forms store nothing');
+  assert.equal((await s1.post('/seller/products/new', productForm('มีรูป', '10', '1', 3))).status, 303);
+  const { id, images } = await latest();
+  assert.equal(images.length, 3);
+  const r = await fetch(base + images[0]);
+  assert.equal(r.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await r.arrayBuffer()), PNG);
+
+  const edit = productForm('แก้แล้ว', '10', '1', 1); // drop the first, make the third the cover, add one
+  edit.append('keep', images[1]); edit.append('keep', images[2]); edit.append('keep', '/uploads/not-mine.png'); edit.set('cover', images[2]);
+  await s1.post('/seller/products/' + id, edit);
+  const after = await latest();
+  assert.deepEqual(after.images.slice(0, 2), [images[2], images[1]]);
+  assert.equal(after.images.length, 3);
+  assert.equal(await count(), start + 3, 'the dropped photo is deleted');
+  const none = productForm('ลบหมด', '10', '1', 0);
+  assert.match((await s1.post('/seller/products/' + id, none)).text, /อย่างน้อย 1 รูป/);
+  assert.equal((await latest()).name, 'แก้แล้ว');
+  const { slip: name } = await db.get("SELECT slip FROM orders WHERE slip LIKE '%.png' AND slip <> 'x.png' LIMIT 1");
+  assert.equal((await fetch(base + '/uploads/' + name)).status, 404);
+});
+
+test('every page renders', async () => {
+  for (const [who, urls] of Object.entries({
+    buyer: ['/', '/products', '/products?cat=guitar&condition=new&min=1&max=99999&sort=cheap', '/products/1', '/shops/1', '/cart', '/orders', '/sell'],
+    s1: ['/seller', '/seller/orders', '/seller/products', '/seller/products/new', '/seller/products/1', '/seller/payouts', '/seller/settings'],
+    admin: ['/admin', '/admin/orders', '/admin/shops', '/admin/payouts', '/admin/settings'],
+  })) for (const u of urls) assert.equal((await people[who].get(u)).status, 200, u);
+  assert.equal((await people.buyer.get('/admin')).status, 404);
+  assert.equal((await people.buyer.get('/nope')).status, 404);
+  assert.equal((await people.buyer.get('/products/abc')).status, 404);
+  assert.equal((await people.buyer.get('/trust')).status, 200);
+});
+
+test('language: remembered, applied to errors, safe redirect', async () => {
+  const c = client();
+  assert.equal((await c.get('/lang?set=es&next=/login')).to, '/login');
+  assert.equal((await c.get('/lang?set=xx&next=//evil.test')).to, '/');
+  assert.match((await c.get('/')).text, /<html lang="es">[\s\S]*Añadir|<html lang="es">[\s\S]*Guitarras y bajos/);
+  assert.match((await c.post('/login', { email: 'no@x.test', password: 'x' })).text, /Correo o contraseña incorrectos/);
+  assert.match((await c.post('/register', { email: 'bad', name: 'x', password: 'password1' })).text, /no es válido/);
+});
+
+test('cross-site posts and open redirects are refused', async () => {
+  const r = await fetch(base + '/logout', { method: 'POST', headers: { origin: 'https://evil.test' } });
+  assert.equal(r.status, 403);
+  assert.equal((await client().post('/login', { email: 'buyer@x.test', password: 'password1', next: '//evil.test' })).to, '/');
+});
+
+test('PromptPay payload', () => {
+  assert.equal(crc16('123456789'), '29B1');
+  const p = payload('0812345678', 12345);
+  assert.ok(p.startsWith('00020101021229370016A0000006770101110113006681234567853037645406123.455802TH6304'));
+  assert.equal(p.slice(-4), crc16(p.slice(0, -4)));
+});

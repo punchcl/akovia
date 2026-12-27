@@ -1,0 +1,3 @@
+<div class="wrap page"><div class="narrow stack"><h1>เข้าสู่ระบบ</h1><% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+<form class="fields" method="post" action="/login"><input type="hidden" name="next" value="<%= next %>"><label>อีเมล<input type="email" name="email" value="<%= v.email || '' %>" autocomplete="username" required></label><label>รหัสผ่าน<input type="password" name="password" autocomplete="current-password" required></label><button class="btn">เข้าสู่ระบบ</button></form>
+<p>ยังไม่มีบัญชี? <a href="/register?next=<%= encodeURIComponent(next) %>">สมัครสมาชิก</a></p></div></div>

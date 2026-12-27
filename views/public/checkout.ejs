@@ -1,0 +1,5 @@
+<div class="wrap page"><h1>ยืนยันคำสั่งซื้อ</h1><% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+<form class="side" method="post"><div class="fields stack"><div class="cols"><label>ชื่อผู้รับ<input name="recipient" value="<%= v.recipient || '' %>" autocomplete="name" required></label>
+<label>เบอร์โทร<input name="phone" type="tel" value="<%= v.phone || '' %>" autocomplete="tel" required></label></div>
+<label>ที่อยู่จัดส่ง<textarea name="address" autocomplete="street-address" required><%= v.address || '' %></textarea><small>จัดส่งเฉพาะที่อยู่ในประเทศไทย</small></label><input type="hidden" name="total" value="<%= cart.total %>"></div>
+<aside class="panel stack"><% cart.groups.forEach((g) => g.items.forEach(({ product, qty }) => { %><div class="sum small"><span><%= product.name %> × <%= qty %></span><span><%= baht(product.price * qty) %></span></div><% })) %><%- include('_totals') %><button class="btn">สั่งซื้อและไปชำระเงิน</button></aside></form></div>

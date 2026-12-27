@@ -1,0 +1,5 @@
+<div class="grid"><% products.forEach((p) => { %>
+<a class="card" href="/products/<%= p.id %>">
+  <div class="pic"><img class="<%= img(p).startsWith('/art/') ? 'art' : '' %>" src="<%= img(p) %>" alt="" loading="lazy"><% if (!p.stock) { %><span class="tag">หมด</span><% } else if (p.condition === 'used') { %><span class="tag">มือสอง</span><% } %></div>
+  <span class="name"><%= p.name %></span><span class="price"><%= baht(p.price) %></span><span class="small soft"><%= p.shop_name %></span>
+</a><% }) %></div>

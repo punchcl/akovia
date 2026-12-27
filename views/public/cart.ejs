@@ -1,0 +1,8 @@
+<div class="wrap page"><h1>ตะกร้าสินค้า</h1>
+<% if (!cart.groups.length) { %><p class="panel">ยังไม่มีสินค้าในตะกร้า <a href="/products">เลือกดูสินค้า</a></p><% } else { %>
+<div class="side"><div class="stack"><% cart.groups.forEach((g) => { %><section class="box"><h3><a href="/shops/<%= g.id %>"><%= g.name %></a></h3>
+  <% g.items.forEach(({ product: p, qty }) => { %><div class="item"><div class="pic"><img class="<%= img(p).startsWith('/art/') ? 'art' : '' %>" src="<%= img(p) %>" alt=""></div>
+    <div><a href="/products/<%= p.id %>"><%= p.name %></a><br><span class="price"><%= baht(p.price * qty) %></span></div>
+    <div class="row"><form class="row" method="post" action="/cart"><input type="hidden" name="product_id" value="<%= p.id %>"><input style="width:76px" type="number" name="qty" value="<%= qty %>" min="1" max="<%= p.stock %>" aria-label="จำนวน" data-autosubmit><noscript><button class="btn sm">อัปเดต</button></noscript></form>
+    <form method="post" action="/cart"><input type="hidden" name="product_id" value="<%= p.id %>"><input type="hidden" name="qty" value="0"><button class="linkbtn">ลบ</button></form></div></div><% }) %></section><% }) %></div>
+<aside class="panel stack"><%- include('_totals') %><a class="btn" href="/checkout">ดำเนินการสั่งซื้อ</a></aside></div><% } %></div>

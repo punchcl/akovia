@@ -1,0 +1,6 @@
+<label>ชื่อร้าน<input name="name" value="<%= v.name || '' %>" maxlength="60" required></label>
+<label>แนะนำร้าน<textarea name="description" maxlength="1000"><%= v.description || '' %></textarea></label>
+<div class="cols"><label>จังหวัดที่ส่งสินค้า<input name="province" value="<%= v.province || '' %>" required></label><label>เบอร์โทรร้าน<input type="tel" name="phone" value="<%= v.phone || '' %>" required></label></div>
+<label>ค่าจัดส่งต่อคำสั่งซื้อ (บาท)<input name="shipping_fee" inputmode="decimal" value="<%= v.shipping_fee || 0 %>"><small>ใส่ 0 ถ้าส่งฟรี ร้านได้รับค่าส่งเต็มจำนวน ไม่ถูกหักค่าคอมมิชชั่น</small></label>
+<div class="cols"><label>ธนาคารที่รับเงิน<input name="bank_name" value="<%= v.bank_name || '' %>" required></label><label>เลขที่บัญชี<input name="bank_account" inputmode="numeric" value="<%= v.bank_account || '' %>" required></label></div>
+<label>ชื่อบัญชี<input name="bank_holder" value="<%= v.bank_holder || '' %>" required></label>

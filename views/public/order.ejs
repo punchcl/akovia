@@ -1,0 +1,21 @@
+<div class="wrap page"><div><h1>คำสั่งซื้อ <%= o.code %></h1><p class="soft">สั่งเมื่อ <%= dayTime(o.created_at) %></p></div><div class="side">
+<div class="stack"><% parts.forEach((p) => { %><section class="box"><div class="row between"><h3><%= p.shop_name %></h3><%- badge(p.status) %></div>
+  <% p.items.forEach((i) => { %><div class="sum"><span><%= i.name %> × <%= i.qty %></span><span><%= baht(i.price * i.qty) %></span></div><% }) %>
+  <div class="sum small soft"><span>ค่าส่ง</span><span><%= baht(p.shipping) %></span></div>
+  <% if (p.tracking) { %><p>จัดส่งโดย <%= p.carrier %> เลขพัสดุ <strong><%= p.tracking %></strong></p><% } %>
+  <% if (p.dispute_note) { %><p class="panel pre">ปัญหาที่แจ้ง: <%= p.dispute_note %></p><% } %>
+  <% if (mine && p.status === 'shipped') { %><form method="post" action="/orders/<%= o.code %>/<%= p.id %>/received" data-confirm="ยืนยันว่าได้รับสินค้าครบและไม่มีปัญหา?"><button class="btn">ได้รับสินค้าแล้ว</button></form>
+  <details><summary>สินค้ามีปัญหา</summary><form class="fields" method="post" action="/orders/<%= o.code %>/<%= p.id %>/dispute"><label>เล่าปัญหาที่พบ<textarea name="note" required></textarea></label><button class="btn bad">แจ้งปัญหา</button></form></details>
+  <p class="small soft">หากไม่แจ้งปัญหาภายใน 7 วันหลังจัดส่ง ระบบจะปิดรายการให้อัตโนมัติ</p><% } %></section><% }) %>
+  <section><h3>จัดส่งถึง</h3><p class="pre"><%= o.recipient %> · <%= o.phone %>
+<%= o.address %></p></section></div>
+<aside class="panel stack paybox"><div class="row between"><h2>การชำระเงิน</h2><%- badge(o.payment_status) %></div><div class="sum total"><span>ยอดรวม</span><span><%= baht(o.total) %></span></div>
+<% if (o.payment_status === 'awaiting') { %><% if (o.payment_note) { %><p class="error">สลิปไม่ผ่าน: <%= t(o.payment_note) %></p><% } %>
+  <% if (qr) { %><img class="qr" src="<%= qr %>" alt="คิวอาร์พร้อมเพย์ ยอด <%= baht(o.total) %>"><p class="small">สแกนด้วยแอปธนาคาร ยอดเงินถูกใส่ไว้แล้ว</p><% } %>
+  <% if (pay.bank_account) { %><p><%= pay.bank_name %><br><strong><%= pay.bank_account %></strong><br><%= pay.bank_holder %></p><% } %>
+  <% if (!qr && !pay.bank_account) { %><p class="error">ร้านยังไม่ได้ตั้งค่าช่องทางรับเงิน กรุณาติดต่อผู้ดูแลเว็บก่อนโอน</p><% } %>
+  <% if (mine) { %><% if (qr || pay.bank_account) { %><form class="fields" method="post" enctype="multipart/form-data" action="/orders/<%= o.code %>/slip"><label>แนบสลิปโอนเงิน<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required></label><button class="btn">ส่งสลิป</button></form><% } %>
+  <p class="small soft">กรุณาชำระภายใน <%= dayTime(o.expires_at) %> มิฉะนั้นคำสั่งซื้อจะถูกยกเลิก</p>
+  <form method="post" action="/orders/<%= o.code %>/cancel" data-confirm="ยกเลิกคำสั่งซื้อนี้?"><button class="linkbtn">ยกเลิกคำสั่งซื้อ</button></form><% } %>
+<% } else if (o.payment_status === 'review') { %><p>ได้รับสลิปแล้ว ทีมงานกำลังตรวจสอบยอดโอน</p><% } else if (o.paid_at) { %><p>ยืนยันเมื่อ <%= dayTime(o.paid_at) %></p><% } %>
+<% if (o.slip) { %><a href="/orders/<%= o.code %>/slip">ดูสลิป</a><% } %></aside></div></div>
