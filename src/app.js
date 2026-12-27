@@ -6,6 +6,7 @@ const { LANGS, LOCALES, HTML_LANG, translator, pickLanguage, render } = require(
 const { CATEGORIES } = require('./db');
 const { BANKS } = require('./banks');
 const { PROVINCES } = require('./provinces');
+const CARRIERS = require('./carriers');
 const { unread } = require('./notify');
 
 const SITE = process.env.SITE_NAME || 'Akovia';
@@ -26,7 +27,7 @@ const STATUS = {
   pending: 'รออนุมัติ', approved: 'เปิดอยู่', rejected: 'ไม่ผ่านการอนุมัติ', suspended: 'ถูกระงับ', requested: 'รอโอน',
 };
 const helpers = {
-  BANKS, PROVINCES,
+  BANKS, PROVINCES, CARRIERS,
   SITE, SLOGAN, CATEGORIES, LANGS,
   baht: (satang) => '฿' + money.format(satang / 100),
   pct: (bps) => money.format(bps / 100) + '%',

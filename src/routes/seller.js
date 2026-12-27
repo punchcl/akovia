@@ -3,7 +3,9 @@ const { db } = require('../db');
 const m = require('../market');
 const auth = require('../auth');
 const { text, need, hundredths, shopFields, uniqueName } = require('../form');
-const { MAX_PHOTOS, receivePhotos, saveImages, dropImage } = require('../uploads');
+const { MAX_PHOTOS, receivePhotos, saveImages, dropImage, sendImage } = require('../uploads');
+
+const CARRIERS = require('../carriers');
 
 const { UserError } = m;
 router.use(auth.requireShop);
@@ -13,6 +15,7 @@ const categories = () => db.all('SELECT * FROM categories ORDER BY id');
 router.get('/', async (req, res) => res.page('seller/home', 'ภาพรวมร้าน', {
   b: await m.balance(req.shop.id), rate: await rateOf(req.shop),
   toShip: (await db.get("SELECT COUNT(*) AS n FROM shop_orders WHERE shop_id = ? AND status = 'to_ship'", req.shop.id)).n,
+  toCheck: (await db.get("SELECT COUNT(*) AS n FROM shop_orders so JOIN orders o ON o.id = so.order_id WHERE so.shop_id = ? AND so.status = 'awaiting' AND o.payment_status = 'review'", req.shop.id)).n,
   low: await db.all('SELECT id, name, stock FROM products WHERE shop_id = ? AND active = 1 AND stock <= 2 ORDER BY stock LIMIT 6', req.shop.id),
   recent: await db.all(`SELECT so.*, o.code, o.created_at FROM shop_orders so JOIN orders o ON o.id = so.order_id
     WHERE shop_id = ? AND so.status NOT IN ('awaiting','cancelled') ORDER BY so.id DESC LIMIT 6`, req.shop.id),
@@ -71,13 +74,24 @@ router.post('/products/:id/toggle', own, async (req, res) => res.act('/seller/pr
 
 // ---- orders
 router.get('/orders', async (req, res) => {
-  const orders = await db.all(`SELECT so.*, o.code, o.created_at, o.payment_status, o.paid_at, o.recipient, o.phone, o.address FROM shop_orders so JOIN orders o ON o.id = so.order_id
-    WHERE shop_id = ? AND (so.status NOT IN ('awaiting','cancelled') OR o.payment_status = 'review') ORDER BY so.status = 'to_ship' DESC, o.payment_status = 'review' DESC, so.id DESC LIMIT 200`, req.shop.id);
+  const orders = await db.all(`SELECT so.*, o.code, o.created_at, o.payment_status, o.total, o.money_missing, o.paid_at, o.recipient, o.phone, o.address FROM shop_orders so JOIN orders o ON o.id = so.order_id
+    WHERE shop_id = ? AND (so.status NOT IN ('awaiting','cancelled') OR o.payment_status = 'review') ORDER BY so.status = 'awaiting' DESC, so.status = 'to_ship' DESC, so.id DESC LIMIT 200`, req.shop.id);
   for (const o of orders) o.items = await db.all('SELECT * FROM order_items WHERE shop_order_id = ?', o.id);
   return res.page('seller/orders', 'คำสั่งซื้อ', { orders });
 });
+router.get('/orders/:id/slip', async (req, res, next) => {
+  const o = await db.get('SELECT o.slip FROM orders o JOIN shop_orders so ON so.order_id = o.id WHERE so.id = ? AND so.shop_id = ?', req.params.id, req.shop.id);
+  return o?.slip ? sendImage(res, o.slip, 'slip', 'private, no-store') : next();
+});
+router.post('/orders/:id/confirm', async (req, res) => res.act('/seller/orders', 'ยืนยันคำสั่งซื้อแล้ว จัดส่งได้เลย', () => m.confirmPart(req.params.id, req.shop.id)));
+router.post('/orders/:id/reject', async (req, res) => res.act('/seller/orders', 'แจ้งให้ผู้ซื้อส่งสลิปใหม่แล้ว', () => m.rejectPart(req.params.id, req.shop.id, need(req.body, 'note', 'เหตุผล', 300))));
+const carrier = (b) => {
+  if (b.carrier === 'other') return need(b, 'carrier_other', 'บริษัทขนส่ง', 60);
+  if (!CARRIERS.includes(b.carrier)) throw new UserError('กรุณาเลือกบริษัทขนส่ง');
+  return b.carrier;
+};
 router.post('/orders/:id/ship', async (req, res) => res.act('/seller/orders', 'บันทึกการจัดส่งแล้ว', () =>
-  m.ship(req.params.id, req.shop.id, need(req.body, 'carrier', 'บริษัทขนส่ง', 60), need(req.body, 'tracking', 'เลขพัสดุ', 60))));
+  m.ship(req.params.id, req.shop.id, carrier(req.body), need(req.body, 'tracking', 'เลขพัสดุ', 60))));
 
 // ---- money
 router.get('/payouts', async (req, res) => res.page('seller/payouts', 'รายได้และการถอนเงิน', {

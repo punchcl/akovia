@@ -128,7 +128,7 @@ router.get('/orders/:code', async (req, res) => {
 router.get('/orders/:code/slip', async (req, res, next) => (req.order.slip ? sendImage(res, req.order.slip, 'slip', 'private, no-store') : next()));
 
 const ownOnly = async (req, res, next) => (req.order.user_id === req.user.id ? next() : next('route-404'));
-router.post('/orders/:code/slip', ownOnly, receiveSlip, async (req, res) => res.act('/orders/' + req.order.code, 'ส่งสลิปแล้ว ทีมงานจะตรวจสอบยอดโอน', async () => {
+router.post('/orders/:code/slip', ownOnly, receiveSlip, async (req, res) => res.act('/orders/' + req.order.code, 'ส่งสลิปแล้ว ร้านจะตรวจสอบและยืนยัน', async () => {
   const [name] = await saveImages(req, 'slip');
   if (!name) throw new UserError('กรุณาเลือกรูปสลิป');
   await m.attachSlip(req.order.id, name);

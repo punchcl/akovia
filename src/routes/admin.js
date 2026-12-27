@@ -12,7 +12,7 @@ router.get('/', async (req, res) => res.page('admin/home', 'ภาพรวม�
   t: await db.get(`SELECT COALESCE(SUM(subtotal),0) AS sales, COUNT(*) AS n,
     COALESCE(SUM(commission) FILTER (WHERE status = 'completed'),0) AS earned,
     COALESCE(SUM(commission) FILTER (WHERE status <> 'completed'),0) AS upcoming
-    FROM shop_orders WHERE status IN ('to_ship','shipped','disputed','completed')`),
+    FROM shop_orders so JOIN orders o ON o.id = so.order_id WHERE status IN ('to_ship','shipped','disputed','completed') AND NOT o.money_missing`),
   todo: await db.get(`SELECT (SELECT COUNT(*) FROM orders WHERE payment_status='review') AS payments,
     (SELECT COUNT(*) FROM shops WHERE status='pending') AS shops,
     (SELECT COUNT(*) FROM payouts WHERE status='requested') AS payouts,
@@ -41,18 +41,24 @@ router.post('/shops/:id/commission', async (req, res) => res.act('/admin/shops',
 }));
 
 router.get('/orders', async (req, res) => res.page('admin/orders', 'การชำระเงินและคำสั่งซื้อ', {
-  review: await db.all("SELECT o.*, u.name AS buyer, u.email, (SELECT STRING_AGG(i.name || ' × ' || i.qty, ', ') FROM order_items i JOIN shop_orders so ON so.id = i.shop_order_id WHERE so.order_id = o.id) AS items FROM orders o JOIN users u ON u.id = o.user_id WHERE payment_status = 'review' ORDER BY o.id"),
-  parts: await db.all(`SELECT so.*, o.code, o.payment_status, o.created_at, o.recipient, o.phone, s.name AS shop_name FROM shop_orders so JOIN orders o ON o.id = so.order_id JOIN shops s ON s.id = so.shop_id
+  review: await db.all(`SELECT o.*, u.name AS buyer, u.email, (SELECT STRING_AGG(i.name || ' × ' || i.qty, ', ') FROM order_items i JOIN shop_orders so ON so.id = i.shop_order_id WHERE so.order_id = o.id) AS items,
+    (SELECT STRING_AGG(s.name, ', ') FROM shop_orders so JOIN shops s ON s.id = so.shop_id WHERE so.order_id = o.id AND so.status = 'awaiting') AS shops FROM orders o JOIN users u ON u.id = o.user_id WHERE payment_status = 'review' ORDER BY o.id`),
+  parts: await db.all(`SELECT so.*, o.code, o.payment_status, o.created_at, o.total, o.slip, o.money_missing, o.recipient, o.phone, o.address, s.name AS shop_name FROM shop_orders so JOIN orders o ON o.id = so.order_id JOIN shops s ON s.id = so.shop_id
     ORDER BY so.status = 'disputed' DESC, so.id DESC LIMIT 200`),
 }));
 router.post('/orders/:id/confirm', async (req, res) => res.act('/admin/orders', 'ยืนยันการชำระเงินแล้ว ร้านค้าเริ่มจัดส่งได้', () => m.confirmPayment(req.params.id)));
 router.post('/orders/:id/reject', async (req, res) => res.act('/admin/orders', 'แจ้งให้ผู้ซื้อส่งสลิปใหม่แล้ว', () => m.rejectPayment(req.params.id, text(req.body.note, 300))));
+for (const [path, missing, done] of [['missing', true, 'บันทึกว่าไม่พบเงินเข้าแล้ว ร้านจะถอนยอดนี้ไม่ได้'], ['found', false, 'บันทึกว่าเงินเข้าแล้ว']]) {
+  router.post('/orders/:id/' + path, async (req, res) => res.act(req.body.back === 'payouts' ? '/admin/payouts' : '/admin/orders', done, () => m.setMoneyMissing(req.params.id, missing)));
+}
 router.post('/parts/:id/refund', async (req, res) => res.act('/admin/orders', 'บันทึกการคืนเงินแล้ว', () => m.refund(req.params.id)));
 router.post('/parts/:id/release', async (req, res) => res.act('/admin/orders', 'ปล่อยเงินให้ร้านค้าแล้ว', () => m.complete(req.params.id, 'disputed')));
 
-router.get('/payouts', async (req, res) => res.page('admin/payouts', 'โอนเงินให้ร้านค้า', {
-  payouts: await db.all("SELECT p.*, s.name AS shop_name FROM payouts p JOIN shops s ON s.id = p.shop_id ORDER BY p.status = 'requested' DESC, p.id DESC"),
-}));
+router.get('/payouts', async (req, res) => {
+  const payouts = await db.all("SELECT p.*, s.name AS shop_name FROM payouts p JOIN shops s ON s.id = p.shop_id ORDER BY p.status = 'requested' DESC, p.id DESC");
+  for (const p of payouts) if (p.status === 'requested') p.orders = await db.all('SELECT o.id, o.code, o.total, o.created_at, so.net FROM shop_orders so JOIN orders o ON o.id = so.order_id WHERE so.payout_id = ? ORDER BY o.id', p.id);
+  return res.page('admin/payouts', 'โอนเงินให้ร้านค้า', { payouts });
+});
 router.post('/payouts/:id/paid', async (req, res) => res.act('/admin/payouts', 'บันทึกการโอนแล้ว', () => m.markPayoutPaid(req.params.id, need(req.body, 'reference', 'เลขอ้างอิงการโอน', 100))));
 
 router.get('/settings', async (req, res) => res.page('admin/settings', 'ตั้งค่าแพลตฟอร์ม', { cfg: await m.settings() }));

@@ -85,18 +85,30 @@ test('full journey: apply, approve, list, buy from two shops, pay, ship, receive
   await buyer.post(`/orders/${o.code}/slip`, slip());
   assert.equal((await other.get(`/orders/${o.code}/slip`)).status, 404, 'slips are private');
   assert.equal((await admin.get(`/orders/${o.code}/slip`)).status, 200);
-  await s1.post(`/seller/orders/${a.id}/ship`, { carrier: 'x', tracking: 'y' });
+  await s1.post(`/seller/orders/${a.id}/ship`, { carrier: 'Flash Express', tracking: 'y' });
   assert.equal((await partsOf(o.id))[0].status, 'awaiting', 'cannot ship before payment');
   const early = (await s1.get('/seller/orders')).text;
-  assert.match(early, /รอยืนยันก่อนจัดส่ง/, 'the shop sees the order as soon as the slip is in');
+  assert.match(early, /ยืนยันคำสั่งซื้อ/, 'the shop sees the order as soon as the slip is in');
   assert.match(early, /0899999999/);
   assert.doesNotMatch(early, /name="tracking"/, 'but cannot ship yet');
   assert.match((await admin.get('/admin/orders')).text, /0899999999/);
-  await admin.post(`/admin/orders/${o.id}/confirm`);
-  assert.match((await s1.get('/seller/orders')).text, /name="tracking"/);
-  await s2.post(`/seller/orders/${a.id}/ship`, { carrier: 'x', tracking: 'y' });
-  assert.equal((await partsOf(o.id))[0].status, 'to_ship', "cannot ship another shop's parcel");
+  assert.equal((await s1.get(`/seller/orders/${a.id}/slip`)).status, 200);
+  assert.equal((await s2.get(`/seller/orders/${a.id}/slip`)).status, 404, "a shop only sees slips for its own orders");
+  await s2.post(`/seller/orders/${a.id}/confirm`);
+  assert.equal((await partsOf(o.id))[0].status, 'awaiting', "a shop cannot accept another shop's part");
+  await s1.post(`/seller/orders/${a.id}/confirm`);
+  assert.deepEqual((await partsOf(o.id)).map((p) => p.status), ['to_ship', 'awaiting']);
+  assert.equal((await lastOrder()).payment_status, 'review', 'waits for the other shop');
+  await s2.post(`/seller/orders/${b.id}/reject`, { note: 'x' });
+  assert.equal((await lastOrder()).payment_status, 'review', 'too late to send the slip back');
+  await s2.post(`/seller/orders/${b.id}/confirm`);
+  assert.equal((await lastOrder()).payment_status, 'paid');
   await s1.post(`/seller/orders/${a.id}/ship`, { carrier: 'x', tracking: 'y' });
+  assert.equal((await partsOf(o.id))[0].status, 'to_ship', 'unknown carrier refused');
+  assert.match((await s1.get('/seller/orders')).text, /name="tracking"/);
+  await s2.post(`/seller/orders/${a.id}/ship`, { carrier: 'Flash Express', tracking: 'y' });
+  assert.equal((await partsOf(o.id))[0].status, 'to_ship', "cannot ship another shop's parcel");
+  await s1.post(`/seller/orders/${a.id}/ship`, { carrier: 'Flash Express', tracking: 'y' });
 
   await s1.post('/seller/payouts');
   assert.equal((await db.get('SELECT COUNT(*) n FROM payouts')).n, 0, 'no withdrawal before delivery');
@@ -118,12 +130,12 @@ test('full journey: apply, approve, list, buy from two shops, pay, ship, receive
 
 test('everyone involved is told, once, and only about their own business', async () => {
   const list = async (who) => (await db.all('SELECT n.message, n.args FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.email = ? ORDER BY n.id', who + '@x.test')).map((n) => JSON.parse(n.args).reduce((s, a, i) => s.replace(`{${i}}`, a), n.message).replace(/AK\w{10}/g, 'AK'));
-  assert.deepEqual(await list('admin'), ['มีร้านใหม่สมัคร: ร้านหนึ่ง รออนุมัติ', 'มีร้านใหม่สมัคร: ร้านสอง รออนุมัติ', 'มีคำสั่งซื้อใหม่ AK รอลูกค้าชำระเงิน', 'มีสลิปใหม่รอตรวจ คำสั่งซื้อ AK', 'ร้าน ร้านหนึ่ง ขอถอนเงิน']);
-  assert.deepEqual(await list('s1'), ['ร้าน ร้านหนึ่ง ได้รับการอนุมัติแล้ว เริ่มลงสินค้าได้เลย', 'มีคนสั่งสินค้าของคุณ คำสั่งซื้อ AK รอตรวจยอดโอน อย่าเพิ่งจัดส่ง', 'มีคำสั่งซื้อใหม่ AK ชำระเงินแล้ว กรุณาจัดส่ง', 'คำสั่งซื้อ AK สำเร็จแล้ว ถอนเงินได้', 'โอนเงินเข้าบัญชีร้านของคุณแล้ว เลขอ้างอิง REF']);
-  assert.deepEqual(await list('buyer'), ['ยืนยันการชำระเงินแล้ว คำสั่งซื้อ AK กำลังเตรียมจัดส่ง', 'ร้านหนึ่ง จัดส่งคำสั่งซื้อ AK แล้ว เลขพัสดุ y', 'คืนเงินคำสั่งซื้อ AK แล้ว']);
+  assert.deepEqual(await list('admin'), ['มีร้านใหม่สมัคร: ร้านหนึ่ง รออนุมัติ', 'มีร้านใหม่สมัคร: ร้านสอง รออนุมัติ', 'มีคำสั่งซื้อใหม่ AK รอลูกค้าชำระเงิน', 'มีสลิปใหม่ คำสั่งซื้อ AK รอร้านยืนยัน', 'ร้าน ร้านหนึ่ง ขอถอนเงิน']);
+  assert.deepEqual(await list('s1'), ['ร้าน ร้านหนึ่ง ได้รับการอนุมัติแล้ว เริ่มลงสินค้าได้เลย', 'มีคนสั่งสินค้าของคุณ คำสั่งซื้อ AK กรุณาตรวจสลิปแล้วยืนยัน', 'คำสั่งซื้อ AK สำเร็จแล้ว ถอนเงินได้', 'โอนเงินเข้าบัญชีร้านของคุณแล้ว เลขอ้างอิง REF']);
+  assert.deepEqual(await list('buyer'), ['ร้านหนึ่ง ยืนยันคำสั่งซื้อ AK แล้ว กำลังเตรียมจัดส่ง', 'ร้านสอง ยืนยันคำสั่งซื้อ AK แล้ว กำลังเตรียมจัดส่ง', 'ร้านหนึ่ง จัดส่งคำสั่งซื้อ AK แล้ว เลขพัสดุ y', 'คืนเงินคำสั่งซื้อ AK แล้ว']);
   assert.deepEqual(await list('other'), []);
   const { buyer } = people;
-  assert.equal((await buyer.get('/notifications/count')).text, '3');
+  assert.equal((await buyer.get('/notifications/count')).text, '4');
   assert.match((await buyer.get('/notifications')).text, /เลขพัสดุ y/);
   assert.equal((await buyer.get('/notifications/count')).text, '0', 'reading them clears the count');
   assert.equal((await client().get('/notifications/count')).text, '0');
@@ -159,6 +171,44 @@ test('disputed orders are held until the admin decides', async () => {
   await m.complete(p.id, 'disputed');
   assert.equal((await m.balance(p.shop_id)).available, p.net);
   await assert.rejects(() => m.refund(p.id), m.UserError);
+});
+
+test('a slip with no money behind it is never paid out', async () => {
+  const { admin, s1, buyer } = people;
+  const user = (await db.get("SELECT id FROM users WHERE email = 'buyer@x.test'")).id;
+  await db.run('UPDATE products SET stock = 5 WHERE id = 1');
+  const buy = async () => {
+    const cart = new Map([[1, 1]]);
+    await m.placeOrder(user, cart, { recipient: 'x', phone: 'x', address: 'x' }, (await m.priceCart(cart)).total);
+    const o = await lastOrder();
+    await m.attachSlip(o.id, 'x.png');
+    const [p] = await partsOf(o.id);
+    return { o, p };
+  };
+  const finish = async ({ p }) => { await m.confirmPart(p.id, 1); await m.ship(p.id, 1, 'c', 't'); await m.complete(p.id, 'shipped'); };
+  const back = await buy();
+  await s1.post(`/seller/orders/${back.p.id}/reject`, { note: 'ยอดไม่ตรง' });
+  assert.equal((await lastOrder()).payment_status, 'awaiting', 'the shop can ask for a new slip');
+  await m.cancelUnpaid(back.o.id);
+
+  const start = (await m.balance(1)).available;
+  const good = await buy(); await finish(good);
+  const fake = await buy(); await finish(fake);
+  await m.requestPayout(1);
+  const pay = () => db.get("SELECT * FROM payouts WHERE status = 'requested'");
+  assert.equal((await pay()).amount, start + good.p.net + fake.p.net);
+  assert.match((await admin.get('/admin/payouts')).text, new RegExp(fake.o.code));
+  await s1.post(`/admin/orders/${fake.o.id}/missing`);
+  await admin.post(`/admin/orders/${fake.o.id}/missing`, { back: 'payouts' });
+  assert.equal((await pay()).amount, start + good.p.net, 'taken out of the withdrawal');
+  assert.deepEqual([(await m.balance(1)).available, (await m.balance(1)).missing], [0, fake.p.net]);
+  await assert.rejects(() => m.requestPayout(1), m.UserError);
+  await m.markPayoutPaid((await pay()).id, 'R2');
+  await assert.rejects(() => m.setMoneyMissing(good.o.id, true), m.UserError, 'too late once paid');
+  await admin.post(`/admin/orders/${fake.o.id}/found`);
+  assert.equal((await m.balance(1)).available, fake.p.net, 'and back when the money turns up');
+  await db.run('UPDATE products SET stock = 1 WHERE id = 1');
+  assert.equal((await buyer.post(`/admin/orders/${good.o.id}/missing`)).status, 404);
 });
 
 test('simultaneous buyers and withdrawals', async () => {

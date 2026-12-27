@@ -122,6 +122,8 @@ const SCHEMA = [
     message TEXT NOT NULL, args TEXT NOT NULL DEFAULT '[]', link TEXT NOT NULL,
     seen BOOLEAN NOT NULL DEFAULT FALSE, created_at BIGINT NOT NULL)`,
   'CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, id)',
+  // The admin found that the money for this order never arrived: the shop cannot withdraw it.
+  'ALTER TABLE orders ADD COLUMN IF NOT EXISTS money_missing BOOLEAN NOT NULL DEFAULT FALSE',
   // Provinces were typed by hand before there was a list.
   "UPDATE shops SET province = 'กรุงเทพมหานคร' WHERE province IN ('กรุงเทพ', 'กรุงเทพฯ', 'กทม', 'กทม.')",
 ];

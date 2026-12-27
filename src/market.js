@@ -91,22 +91,69 @@ const inPart = (soId) => db.get(PEOPLE + ' WHERE so.id = ?', soId);
 const attachSlip = (orderId, slip) => db.tx(async () => {
   await must(db.run("UPDATE orders SET slip = ?, payment_status = 'review', payment_note = '' WHERE id = ? AND payment_status = 'awaiting'", slip, orderId));
   const parts = await inOrder(orderId);
-  await notifyAdmins('/admin/orders', 'มีสลิปใหม่รอตรวจ คำสั่งซื้อ {0}', parts[0].code);
-  await notify(parts.map((p) => p.owner), '/seller/orders', 'มีคนสั่งสินค้าของคุณ คำสั่งซื้อ {0} รอตรวจยอดโอน อย่าเพิ่งจัดส่ง', parts[0].code);
+  await notifyAdmins('/admin/orders', 'มีสลิปใหม่ คำสั่งซื้อ {0} รอร้านยืนยัน', parts[0].code);
+  await notify(parts.map((p) => p.owner), '/seller/orders', 'มีคนสั่งสินค้าของคุณ คำสั่งซื้อ {0} กรุณาตรวจสลิปแล้วยืนยัน', parts[0].code);
 });
 
+// Each shop checks the slip and accepts its own part. The order counts as paid once every shop has.
+// Locking the order makes shops that answer at the same moment take turns.
+const lockReview = async (orderId) => {
+  const o = await db.get("SELECT id FROM orders WHERE id = ? AND payment_status = 'review' FOR UPDATE", orderId);
+  await must({ changes: o ? 1 : 0 });
+};
+const orderOf = async (soId, shopId) => (await db.get('SELECT order_id FROM shop_orders WHERE id = ? AND shop_id = ?', soId, shopId))?.order_id ?? null;
+const accept = async (soId) => {
+  await must(db.run("UPDATE shop_orders SET status = 'to_ship' WHERE id = ? AND status = 'awaiting'", soId));
+  const p = await inPart(soId);
+  await notify([p.buyer], '/orders/' + p.code, '{0} ยืนยันคำสั่งซื้อ {1} แล้ว กำลังเตรียมจัดส่ง', p.shop, p.code);
+  return p;
+};
+const markPaid = (orderId) => db.run(`UPDATE orders SET payment_status = 'paid', paid_at = ? WHERE id = ?
+  AND NOT EXISTS (SELECT 1 FROM shop_orders WHERE order_id = orders.id AND status = 'awaiting')`, Date.now(), orderId);
+
+const confirmPart = (soId, shopId) => db.tx(async () => {
+  const orderId = await orderOf(soId, shopId);
+  await lockReview(orderId);
+  await accept(soId);
+  await markPaid(orderId);
+});
+// The admin can answer for shops that have not.
 const confirmPayment = (orderId) => db.tx(async () => {
-  await must(db.run("UPDATE orders SET payment_status = 'paid', paid_at = ? WHERE id = ? AND payment_status = 'review'", Date.now(), orderId));
-  await db.run("UPDATE shop_orders SET status = 'to_ship' WHERE order_id = ?", orderId);
-  const parts = await inOrder(orderId);
-  await notify([parts[0].buyer], '/orders/' + parts[0].code, 'ยืนยันการชำระเงินแล้ว คำสั่งซื้อ {0} กำลังเตรียมจัดส่ง', parts[0].code);
-  await notify(parts.map((p) => p.owner), '/seller/orders', 'มีคำสั่งซื้อใหม่ {0} ชำระเงินแล้ว กรุณาจัดส่ง', parts[0].code);
+  await lockReview(orderId);
+  for (const so of await db.all("SELECT id FROM shop_orders WHERE order_id = ? AND status = 'awaiting'", orderId)) {
+    const p = await accept(so.id);
+    await notify([p.owner], '/seller/orders', 'มีคำสั่งซื้อใหม่ {0} ชำระเงินแล้ว กรุณาจัดส่ง', p.code);
+  }
+  await markPaid(orderId);
 });
 
 const rejectPayment = (orderId, note) => db.tx(async () => {
-  await must(db.run("UPDATE orders SET payment_status = 'awaiting', payment_note = ?, expires_at = ? WHERE id = ? AND payment_status = 'review'", note || 'ตรวจสอบสลิปไม่ผ่าน', Date.now() + PAY_WINDOW, orderId));
+  await lockReview(orderId);
+  if (await db.get("SELECT 1 AS x FROM shop_orders WHERE order_id = ? AND status <> 'awaiting' LIMIT 1", orderId)) {
+    throw new UserError('ร้านอื่นในคำสั่งซื้อนี้ยืนยันสลิปไปแล้ว กรุณาติดต่อผู้ดูแลเว็บ');
+  }
+  await db.run("UPDATE orders SET payment_status = 'awaiting', payment_note = ?, expires_at = ? WHERE id = ?", note || 'ตรวจสอบสลิปไม่ผ่าน', Date.now() + PAY_WINDOW, orderId);
   const [p] = await inOrder(orderId);
   await notify([p.buyer], '/orders/' + p.code, 'สลิปของคำสั่งซื้อ {0} ไม่ผ่าน กรุณาส่งใหม่', p.code);
+});
+const rejectPart = async (soId, shopId, note) => rejectPayment(await orderOf(soId, shopId), note);
+
+// Shops accept slips but the money lands in the platform's account, so the admin has the last word before paying out.
+// Marking an order as missing takes it out of the shop's balance, and out of a withdrawal that is not paid yet.
+const setMoneyMissing = (orderId, missing) => db.tx(async () => {
+  const parts = await db.all('SELECT id, net, payout_id FROM shop_orders WHERE order_id = ? ORDER BY id FOR UPDATE', orderId);
+  await must(db.run('UPDATE orders SET money_missing = ? WHERE id = ? AND slip IS NOT NULL AND money_missing <> ?', missing, orderId, missing));
+  for (const so of missing ? parts.filter((p) => p.payout_id) : []) {
+    const pay = await db.get('SELECT * FROM payouts WHERE id = ? FOR UPDATE', so.payout_id);
+    if (pay.status === 'paid') throw new UserError('โอนเงินของคำสั่งซื้อนี้ให้ร้านไปแล้ว');
+    await db.run('UPDATE shop_orders SET payout_id = NULL WHERE id = ?', so.id);
+    if (pay.amount === so.net) await db.run('DELETE FROM payouts WHERE id = ?', pay.id);
+    else await db.run('UPDATE payouts SET amount = amount - ? WHERE id = ?', so.net, pay.id);
+  }
+  const people = await inOrder(orderId);
+  await notify(people.map((p) => p.owner), '/seller/payouts', missing
+    ? 'ไม่พบเงินเข้าของคำสั่งซื้อ {0} จึงยังถอนยอดนี้ไม่ได้ กรุณาติดต่อผู้ดูแล'
+    : 'พบเงินของคำสั่งซื้อ {0} แล้ว ถอนยอดนี้ได้ตามปกติ', people[0].code);
 });
 
 const cancelUnpaid = (orderId) => db.tx(async () => {
@@ -145,18 +192,20 @@ const refund = (soId) => db.tx(async () => {
 });
 
 const balance = (shopId) => db.get(`SELECT
-  COALESCE(SUM(net) FILTER (WHERE status IN ('to_ship','shipped','disputed')), 0) AS held,
-  COALESCE(SUM(net) FILTER (WHERE status = 'completed' AND payout_id IS NULL), 0) AS available,
+  COALESCE(SUM(net) FILTER (WHERE status IN ('to_ship','shipped','disputed') AND NOT money_missing), 0) AS held,
+  COALESCE(SUM(net) FILTER (WHERE status = 'completed' AND payout_id IS NULL AND NOT money_missing), 0) AS available,
+  COALESCE(SUM(net) FILTER (WHERE status <> 'refunded' AND money_missing), 0) AS missing,
   COALESCE(SUM(net) FILTER (WHERE payout_id IS NOT NULL), 0) AS withdrawn,
   COALESCE(SUM(subtotal) FILTER (WHERE status = 'completed'), 0) AS sales,
   COALESCE(SUM(commission) FILTER (WHERE status = 'completed'), 0) AS commission
-  FROM shop_orders WHERE shop_id = ?`, shopId);
+  FROM shop_orders JOIN orders o ON o.id = order_id WHERE shop_id = ?`, shopId);
 
 // Locks exactly the orders being paid out, so two requests can never pay the same order twice.
 const requestPayout = (shopId) => db.tx(async () => {
   const shop = await db.get("SELECT * FROM shops WHERE id = ? AND status = 'approved' FOR UPDATE", shopId);
   if (!shop) throw new UserError('ร้านนี้ยังถอนเงินไม่ได้');
-  const due = await db.all("SELECT id, net FROM shop_orders WHERE shop_id = ? AND status = 'completed' AND payout_id IS NULL FOR UPDATE", shopId);
+  const due = await db.all(`SELECT so.id, so.net FROM shop_orders so JOIN orders o ON o.id = so.order_id
+    WHERE so.shop_id = ? AND so.status = 'completed' AND so.payout_id IS NULL AND NOT o.money_missing FOR UPDATE`, shopId);
   const amount = due.reduce((n, o) => n + o.net, 0);
   if (amount <= 0) throw new UserError('ยังไม่มียอดที่ถอนได้');
   const { id } = await db.run('INSERT INTO payouts (shop_id,amount,bank_name,bank_account,bank_holder,created_at) VALUES (?,?,?,?,?,?) RETURNING id',
@@ -198,6 +247,6 @@ async function sweep(now = Date.now()) {
 }
 
 module.exports = {
-  UserError, settings, setSetting, defaultRate, split, priceCart, placeOrder, attachSlip, confirmPayment, rejectPayment,
+  UserError, settings, setSetting, defaultRate, split, priceCart, placeOrder, attachSlip, confirmPayment, confirmPart, rejectPayment, rejectPart, setMoneyMissing,
   cancelUnpaid, ship, complete, dispute, refund, balance, requestPayout, markPayoutPaid, decideShop, sweep,
 };
