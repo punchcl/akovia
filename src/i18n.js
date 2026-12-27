@@ -20,15 +20,8 @@ const translator = (lang) => function t(key, ...args) {
   return fill(lookup(lang, String(key)), args.map((a) => (typeof a === 'string' ? lookup(lang, a) : a)));
 };
 
-function pickLanguage(cookie, header) {
-  if (Object.hasOwn(LANGS, cookie || '')) return cookie;
-  if (!header) return 'th';
-  for (const part of header.split(',')) {
-    const code = part.trim().slice(0, 2).toLowerCase();
-    if (Object.hasOwn(LANGS, code)) return code;
-  }
-  return 'en';
-}
+// Thai until the visitor picks another language from the menu.
+const pickLanguage = (cookie) => (Object.hasOwn(LANGS, cookie || '') ? cookie : 'th');
 
 // Rewrites a template's Thai through tr(key).
 function translateTemplate(source, tr) {

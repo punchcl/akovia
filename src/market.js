@@ -1,6 +1,7 @@
 // All rules that move money, stock or order status live here.
 const crypto = require('crypto');
 const { db } = require('./db');
+const { notify, notifyAdmins, forgetOld } = require('./notify');
 
 // A problem to show to the user. key is translated by i18n.js; args fill {0}, {1}...
 class UserError extends Error {
@@ -69,6 +70,7 @@ const placeOrder = (userId, cart, { recipient, phone, address }, expectedTotal) 
       await db.run('INSERT INTO order_items (shop_order_id,product_id,name,price,qty) VALUES (?,?,?,?,?)', soId, product.id, product.name, product.price, qty);
     }
   }
+  await notifyAdmins('/orders/' + code, 'มีคำสั่งซื้อใหม่ {0} รอลูกค้าชำระเงิน', code);
   return code;
 });
 
@@ -80,14 +82,31 @@ const restock = (shopOrderId) => db.run(`UPDATE products SET stock = stock +
   (SELECT SUM(qty) FROM order_items WHERE shop_order_id = @id AND product_id = products.id)
   WHERE id IN (SELECT product_id FROM order_items WHERE shop_order_id = @id)`, { id: shopOrderId });
 
-const attachSlip = (orderId, slip) => must(db.run("UPDATE orders SET slip = ?, payment_status = 'review', payment_note = '' WHERE id = ? AND payment_status = 'awaiting'", slip, orderId));
+// Who to tell about an order: the buyer, and the owner of each shop in it (or of one part).
+const PEOPLE = `SELECT o.code, o.user_id AS buyer, s.name AS shop, s.owner_id AS owner, so.tracking FROM shop_orders so
+  JOIN orders o ON o.id = so.order_id JOIN shops s ON s.id = so.shop_id`;
+const inOrder = (orderId) => db.all(PEOPLE + ' WHERE o.id = ?', orderId);
+const inPart = (soId) => db.get(PEOPLE + ' WHERE so.id = ?', soId);
+
+const attachSlip = (orderId, slip) => db.tx(async () => {
+  await must(db.run("UPDATE orders SET slip = ?, payment_status = 'review', payment_note = '' WHERE id = ? AND payment_status = 'awaiting'", slip, orderId));
+  const [{ code }] = await inOrder(orderId);
+  await notifyAdmins('/admin/orders', 'มีสลิปใหม่รอตรวจ คำสั่งซื้อ {0}', code);
+});
 
 const confirmPayment = (orderId) => db.tx(async () => {
   await must(db.run("UPDATE orders SET payment_status = 'paid', paid_at = ? WHERE id = ? AND payment_status = 'review'", Date.now(), orderId));
   await db.run("UPDATE shop_orders SET status = 'to_ship' WHERE order_id = ?", orderId);
+  const parts = await inOrder(orderId);
+  await notify([parts[0].buyer], '/orders/' + parts[0].code, 'ยืนยันการชำระเงินแล้ว คำสั่งซื้อ {0} กำลังเตรียมจัดส่ง', parts[0].code);
+  await notify(parts.map((p) => p.owner), '/seller/orders', 'มีคำสั่งซื้อใหม่ {0} ชำระเงินแล้ว กรุณาจัดส่ง', parts[0].code);
 });
 
-const rejectPayment = (orderId, note) => must(db.run("UPDATE orders SET payment_status = 'awaiting', payment_note = ?, expires_at = ? WHERE id = ? AND payment_status = 'review'", note || 'ตรวจสอบสลิปไม่ผ่าน', Date.now() + PAY_WINDOW, orderId));
+const rejectPayment = (orderId, note) => db.tx(async () => {
+  await must(db.run("UPDATE orders SET payment_status = 'awaiting', payment_note = ?, expires_at = ? WHERE id = ? AND payment_status = 'review'", note || 'ตรวจสอบสลิปไม่ผ่าน', Date.now() + PAY_WINDOW, orderId));
+  const [p] = await inOrder(orderId);
+  await notify([p.buyer], '/orders/' + p.code, 'สลิปของคำสั่งซื้อ {0} ไม่ผ่าน กรุณาส่งใหม่', p.code);
+});
 
 const cancelUnpaid = (orderId) => db.tx(async () => {
   await must(db.run("UPDATE orders SET payment_status = 'cancelled' WHERE id = ? AND payment_status = 'awaiting'", orderId));
@@ -95,17 +114,33 @@ const cancelUnpaid = (orderId) => db.tx(async () => {
   await db.run("UPDATE shop_orders SET status = 'cancelled' WHERE order_id = ?", orderId);
 });
 
-const ship = (soId, shopId, carrier, tracking) => must(db.run("UPDATE shop_orders SET status = 'shipped', carrier = ?, tracking = ?, shipped_at = ? WHERE id = ? AND shop_id = ? AND status = 'to_ship'", carrier, tracking, Date.now(), soId, shopId));
+const ship = (soId, shopId, carrier, tracking) => db.tx(async () => {
+  await must(db.run("UPDATE shop_orders SET status = 'shipped', carrier = ?, tracking = ?, shipped_at = ? WHERE id = ? AND shop_id = ? AND status = 'to_ship'", carrier, tracking, Date.now(), soId, shopId));
+  const p = await inPart(soId);
+  await notify([p.buyer], '/orders/' + p.code, '{0} จัดส่งคำสั่งซื้อ {1} แล้ว เลขพัสดุ {2}', p.shop, p.code, p.tracking);
+});
 
-const complete = (soId, from) => must(db.run("UPDATE shop_orders SET status = 'completed', completed_at = ? WHERE id = ? AND status = ?", Date.now(), soId, from));
+const complete = (soId, from) => db.tx(async () => {
+  await must(db.run("UPDATE shop_orders SET status = 'completed', completed_at = ? WHERE id = ? AND status = ?", Date.now(), soId, from));
+  await tellReleased(await inPart(soId));
+});
+const tellReleased = (p) => notify([p.owner], '/seller/payouts', 'คำสั่งซื้อ {0} สำเร็จแล้ว ถอนเงินได้', p.code);
 
-const dispute = (soId, note) => must(db.run("UPDATE shop_orders SET status = 'disputed', dispute_note = ? WHERE id = ? AND status = 'shipped'", note, soId));
+const dispute = (soId, note) => db.tx(async () => {
+  await must(db.run("UPDATE shop_orders SET status = 'disputed', dispute_note = ? WHERE id = ? AND status = 'shipped'", note, soId));
+  const p = await inPart(soId);
+  await notifyAdmins('/admin/orders', 'ผู้ซื้อแจ้งปัญหาในคำสั่งซื้อ {0}', p.code);
+  await notify([p.owner], '/seller/orders', 'ผู้ซื้อแจ้งปัญหาในคำสั่งซื้อ {0}', p.code);
+});
 
 // Records a refund the admin has made by hand. Goods not yet shipped go back on the shelf.
 const refund = (soId) => db.tx(async () => {
   const so = await db.get('SELECT status FROM shop_orders WHERE id = ? FOR UPDATE', soId);
   await must(db.run("UPDATE shop_orders SET status = 'refunded' WHERE id = ? AND status IN ('to_ship','disputed')", soId));
   if (so.status === 'to_ship') await restock(soId);
+  const p = await inPart(soId);
+  await notify([p.buyer], '/orders/' + p.code, 'คืนเงินคำสั่งซื้อ {0} แล้ว', p.code);
+  await notify([p.owner], '/seller/orders', 'คืนเงินคำสั่งซื้อ {0} ให้ผู้ซื้อแล้ว', p.code);
 });
 
 const balance = (shopId) => db.get(`SELECT
@@ -126,19 +161,42 @@ const requestPayout = (shopId) => db.tx(async () => {
   const { id } = await db.run('INSERT INTO payouts (shop_id,amount,bank_name,bank_account,bank_holder,created_at) VALUES (?,?,?,?,?,?) RETURNING id',
     shopId, amount, shop.bank_name, shop.bank_account, shop.bank_holder, Date.now());
   await db.run('UPDATE shop_orders SET payout_id = ? WHERE id = ANY(?::int[])', id, due.map((o) => o.id));
+  await notifyAdmins('/admin/payouts', 'ร้าน {0} ขอถอนเงิน', shop.name);
 });
 
-const markPayoutPaid = (id, reference) => must(db.run("UPDATE payouts SET status = 'paid', reference = ?, paid_at = ? WHERE id = ? AND status = 'requested'", reference, Date.now(), id));
+const markPayoutPaid = (id, reference) => db.tx(async () => {
+  await must(db.run("UPDATE payouts SET status = 'paid', reference = ?, paid_at = ? WHERE id = ? AND status = 'requested'", reference, Date.now(), id));
+  const s = await db.get('SELECT s.owner_id FROM payouts p JOIN shops s ON s.id = p.shop_id WHERE p.id = ?', id);
+  await notify([s.owner_id], '/seller/payouts', 'โอนเงินเข้าบัญชีร้านของคุณแล้ว เลขอ้างอิง {0}', reference);
+});
+
+const DECISIONS = {
+  approved: ['/seller', 'ร้าน {0} ได้รับการอนุมัติแล้ว เริ่มลงสินค้าได้เลย'],
+  rejected: ['/sell', 'ใบสมัครร้าน {0} ไม่ผ่านการอนุมัติ แก้ไขแล้วส่งใหม่ได้'],
+  suspended: ['/seller', 'ร้าน {0} ถูกระงับชั่วคราว กรุณาติดต่อผู้ดูแล'],
+};
+const decideShop = (id, status) => db.tx(async () => {
+  if (!Object.hasOwn(DECISIONS, status)) throw new UserError('สถานะไม่ถูกต้อง');
+  const s = await db.get('UPDATE shops SET status = ? WHERE id = ? AND status <> ? RETURNING owner_id, name', status, id, status);
+  if (s) await notify([s.owner_id], ...DECISIONS[status], s.name);
+});
 
 // Housekeeping: release stock from unpaid orders, and complete deliveries nobody disputed.
 async function sweep(now = Date.now()) {
   for (const o of await db.all("SELECT id FROM orders WHERE payment_status = 'awaiting' AND expires_at < ?", now)) {
-    await cancelUnpaid(o.id).catch((e) => { if (!(e instanceof UserError)) throw e; }); // someone else got there first
+    await db.tx(async () => {
+      await cancelUnpaid(o.id);
+      const [p] = await inOrder(o.id);
+      await notify([p.buyer], '/orders/' + p.code, 'คำสั่งซื้อ {0} ถูกยกเลิก เพราะไม่ได้ชำระเงินในเวลา', p.code);
+    }).catch((e) => { if (!(e instanceof UserError)) throw e; }); // someone else got there first
   }
-  await db.run("UPDATE shop_orders SET status = 'completed', completed_at = ? WHERE status = 'shipped' AND shipped_at < ?", now, now - AUTO_COMPLETE);
+  for (const so of await db.all("SELECT id FROM shop_orders WHERE status = 'shipped' AND shipped_at < ?", now - AUTO_COMPLETE)) {
+    await complete(so.id, 'shipped').catch((e) => { if (!(e instanceof UserError)) throw e; });
+  }
+  await forgetOld(now);
 }
 
 module.exports = {
   UserError, settings, setSetting, defaultRate, split, priceCart, placeOrder, attachSlip, confirmPayment, rejectPayment,
-  cancelUnpaid, ship, complete, dispute, refund, balance, requestPayout, markPayoutPaid, sweep,
+  cancelUnpaid, ship, complete, dispute, refund, balance, requestPayout, markPayoutPaid, decideShop, sweep,
 };

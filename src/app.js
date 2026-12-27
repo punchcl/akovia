@@ -5,6 +5,8 @@ const auth = require('./auth');
 const { LANGS, LOCALES, HTML_LANG, translator, pickLanguage, render } = require('./i18n');
 const { CATEGORIES } = require('./db');
 const { BANKS } = require('./banks');
+const { PROVINCES } = require('./provinces');
+const { unread } = require('./notify');
 
 const SITE = process.env.SITE_NAME || 'Akovia';
 const SLOGAN = 'Music everywhere';
@@ -24,7 +26,7 @@ const STATUS = {
   pending: 'รออนุมัติ', approved: 'เปิดอยู่', rejected: 'ไม่ผ่านการอนุมัติ', suspended: 'ถูกระงับ', requested: 'รอโอน',
 };
 const helpers = {
-  BANKS,
+  BANKS, PROVINCES,
   SITE, SLOGAN, CATEGORIES, LANGS,
   baht: (satang) => '฿' + money.format(satang / 100),
   pct: (bps) => money.format(bps / 100) + '%',
@@ -68,7 +70,7 @@ app.use((req, res, next) => {
 });
 app.use(auth.loadUser);
 app.use((req, res, next) => {
-  req.lang = pickLanguage(req.cookies.lang, req.get('accept-language'));
+  req.lang = pickLanguage(req.cookies.lang);
   req.t = translator(req.lang);
   next();
 });
@@ -89,7 +91,7 @@ app.use((req, res, next) => {
     };
     const cartCount = (await priceCart(req.cart)).count;
     const body = render(view, req.lang, locals);
-    res.send(render('layout', req.lang, { ...locals, flash, body, cartCount, area: view.split('/')[0] }));
+    res.send(render('layout', req.lang, { ...locals, flash, body, cartCount, news: await unread(req.user), area: view.split('/')[0] }));
   };
   res.flash = (text, kind = 'ok') => res.cookie('flash', JSON.stringify({ text: req.t(text), kind }), auth.cookieOptions());
   // One-button actions: do it, report the outcome, go back to the page.

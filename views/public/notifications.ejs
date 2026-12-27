@@ -1,0 +1,2 @@
+<div class="wrap page"><h1>แจ้งเตือน</h1><% if (!items.length) { %><p class="panel">ยังไม่มีแจ้งเตือน</p><% } else { %>
+<div class="notes"><% items.forEach((n) => { %><a href="<%= n.link %>" class="<%= n.seen ? '' : 'new' %>"><span><% if (!n.seen) { %><b class="tag-new">ใหม่</b> <% } %><%= t(n.message, ...n.args) %></span><span class="small soft"><%= dayTime(n.created_at) %></span></a><% }) %></div><% } %></div>

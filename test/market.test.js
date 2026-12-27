@@ -47,7 +47,7 @@ before(async () => {
 });
 after(async () => { server.close(); await db.close(); fs.rmSync(process.env.DATA_DIR, { recursive: true }); });
 
-const shopForm = (name, fee) => ({ name, province: 'กรุงเทพ', phone: '0812345678', bank_name: 'ธนาคารกสิกรไทย', bank_account: '1234567890', bank_holder: 'ก', shipping_fee: fee });
+const shopForm = (name, fee) => ({ name, province: 'กรุงเทพมหานคร', phone: '0812345678', bank_name: 'ธนาคารกสิกรไทย', bank_account: '1234567890', bank_holder: 'ก', shipping_fee: fee });
 const productForm = (name, price, qty, photos = 1) => { const f = new FormData(); for (let i = 0; i < photos; i++) f.append('images', new Blob([PNG]), 'a.png'); for (const [k, v] of Object.entries({ name, price, stock: qty, category_id: 1, condition: 'new' })) f.set(k, v); return f; };
 
 test('full journey: apply, approve, list, buy from two shops, pay, ship, receive, withdraw', async () => {
@@ -108,6 +108,20 @@ test('full journey: apply, approve, list, buy from two shops, pay, ship, receive
   await admin.post(`/admin/parts/${b.id}/refund`);
   assert.equal((await partsOf(o.id))[1].status, 'refunded');
   assert.equal(await stock(2), 1);
+});
+
+test('everyone involved is told, once, and only about their own business', async () => {
+  const list = async (who) => (await db.all('SELECT n.message, n.args FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.email = ? ORDER BY n.id', who + '@x.test')).map((n) => JSON.parse(n.args).reduce((s, a, i) => s.replace(`{${i}}`, a), n.message).replace(/AK\w{10}/g, 'AK'));
+  assert.deepEqual(await list('admin'), ['มีร้านใหม่สมัคร: ร้านหนึ่ง รออนุมัติ', 'มีร้านใหม่สมัคร: ร้านสอง รออนุมัติ', 'มีคำสั่งซื้อใหม่ AK รอลูกค้าชำระเงิน', 'มีสลิปใหม่รอตรวจ คำสั่งซื้อ AK', 'ร้าน ร้านหนึ่ง ขอถอนเงิน']);
+  assert.deepEqual(await list('s1'), ['ร้าน ร้านหนึ่ง ได้รับการอนุมัติแล้ว เริ่มลงสินค้าได้เลย', 'มีคำสั่งซื้อใหม่ AK ชำระเงินแล้ว กรุณาจัดส่ง', 'คำสั่งซื้อ AK สำเร็จแล้ว ถอนเงินได้', 'โอนเงินเข้าบัญชีร้านของคุณแล้ว เลขอ้างอิง REF']);
+  assert.deepEqual(await list('buyer'), ['ยืนยันการชำระเงินแล้ว คำสั่งซื้อ AK กำลังเตรียมจัดส่ง', 'ร้านหนึ่ง จัดส่งคำสั่งซื้อ AK แล้ว เลขพัสดุ y', 'คืนเงินคำสั่งซื้อ AK แล้ว']);
+  assert.deepEqual(await list('other'), []);
+  const { buyer } = people;
+  assert.equal((await buyer.get('/notifications/count')).text, '3');
+  assert.match((await buyer.get('/notifications')).text, /เลขพัสดุ y/);
+  assert.equal((await buyer.get('/notifications/count')).text, '0', 'reading them clears the count');
+  assert.equal((await client().get('/notifications/count')).text, '0');
+  assert.equal((await client().get('/notifications')).status, 302);
 });
 
 test('commission rate is frozen on existing orders', async () => {
@@ -187,7 +201,7 @@ test('product photos are stored and served, slips are not public', async () => {
 
 test('every page renders', async () => {
   for (const [who, urls] of Object.entries({
-    buyer: ['/', '/products', '/products?cat=guitar&condition=new&min=1&max=99999&sort=cheap', '/products/1', '/shops/1', '/cart', '/orders', '/sell'],
+    buyer: ['/', '/products', '/products?cat=guitar&condition=new&min=1&max=99999&sort=cheap', '/products/1', '/shops/1', '/cart', '/orders', '/sell', '/notifications'],
     s1: ['/seller', '/seller/orders', '/seller/products', '/seller/products/new', '/seller/products/1', '/seller/payouts', '/seller/settings'],
     admin: ['/admin', '/admin/orders', '/admin/shops', '/admin/payouts', '/admin/settings'],
   })) for (const u of urls) assert.equal((await people[who].get(u)).status, 200, u);

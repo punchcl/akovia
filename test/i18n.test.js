@@ -17,6 +17,7 @@ function collect() {
     for (const [, a, b] of read(`src/${f}.js`).matchAll(/'([^'\n]*)'|`([^`]*)`/g)) if (THAI.test(a ?? b)) add(a ?? b, f !== 'routes/admin');
   }
   for (const k of ['คำขอนี้ไม่ได้มาจากเว็บไซต์ของเรา', 'คำขอไม่ถูกต้อง', 'ไม่พบรูป', 'ไทย']) keys.delete(k); // plain responses, never on a page
+  for (const k of ['กรุงเทพมหานคร', 'กรุงเทพ', 'กรุงเทพฯ', 'กทม', 'กทม.']) keys.delete(k); // stored province names
   return keys;
 }
 module.exports = { collect };
@@ -34,7 +35,7 @@ test('sentences keep their values, and values keep their escaping', () => {
   const out = translateTemplate('<p title="สวัสดี <%= a %>">มี <%= n %> ชิ้น<% if (x) { %> หมด<% } %></p>', (k) => ({ 'มี {0} ชิ้น': '{0} left', 'สวัสดี {0}': 'Hi {0}', หมด: 'gone' })[k]);
   assert.equal(out, '<p title="Hi <%= a %>"><%= n %> left<% if (x) { %> gone<% } %></p>');
   assert.equal(translator('th')('กรุณากรอก{0}', 'ชื่อ'), 'กรุณากรอกชื่อ');
-  assert.equal(pickLanguage('', 'fr-FR,ja;q=0.8'), 'ja');
-  assert.equal(pickLanguage('', 'fr-FR'), 'en');
-  assert.equal(pickLanguage('constructor', 'th'), 'th');
+  assert.equal(pickLanguage('ja'), 'ja');
+  assert.equal(pickLanguage(undefined), 'th');
+  assert.equal(pickLanguage('constructor'), 'th');
 });

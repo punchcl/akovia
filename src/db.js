@@ -117,6 +117,13 @@ const SCHEMA = [
     id ${ID}, shop_order_id INTEGER NOT NULL REFERENCES shop_orders(id), product_id INTEGER NOT NULL REFERENCES products(id),
     name TEXT NOT NULL, price BIGINT NOT NULL, qty INTEGER NOT NULL CHECK (qty > 0))`,
   'CREATE INDEX IF NOT EXISTS order_items_part ON order_items(shop_order_id)',
+  `CREATE TABLE IF NOT EXISTS notifications (
+    id ${ID}, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    message TEXT NOT NULL, args TEXT NOT NULL DEFAULT '[]', link TEXT NOT NULL,
+    seen BOOLEAN NOT NULL DEFAULT FALSE, created_at BIGINT NOT NULL)`,
+  'CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, id)',
+  // Provinces were typed by hand before there was a list.
+  "UPDATE shops SET province = 'กรุงเทพมหานคร' WHERE province IN ('กรุงเทพ', 'กรุงเทพฯ', 'กทม', 'กทม.')",
 ];
 const SETTINGS = { commission_bps: '1000', promptpay_id: '', bank_name: '', bank_account: '', bank_holder: '' };
 const CATEGORIES = [

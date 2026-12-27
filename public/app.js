@@ -90,3 +90,16 @@ document.addEventListener('click', (e) => {
   document.getElementById('photo').src = link.href;
   document.querySelectorAll('[data-show]').forEach((a) => a.toggleAttribute('aria-current', a === link));
 });
+// Keeps the notification count fresh while the page is being looked at.
+const badge = document.querySelector('[data-news]');
+if (badge) {
+  const title = document.title;
+  const show = (n) => { badge.textContent = n; badge.hidden = !n; document.title = n ? `(${n}) ${title}` : title; };
+  const check = async () => {
+    if (document.hidden) return;
+    try { const r = await fetch('/notifications/count'); if (r.ok) show(await r.json()); } catch {} // offline: try again later
+  };
+  show(Number(badge.textContent));
+  setInterval(check, 60e3);
+  document.addEventListener('visibilitychange', check);
+}

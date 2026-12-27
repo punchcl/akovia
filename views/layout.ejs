@@ -12,7 +12,7 @@
   <nav aria-label="บัญชี">
     <% if (user && user.is_admin) { %><a href="/admin">แอดมิน</a><% } %>
     <a href="<%= shop ? '/seller' : '/sell' %>"><%= shop ? 'ร้านของฉัน' : 'เปิดร้าน' %></a>
-    <% if (user) { %><a href="/orders">คำสั่งซื้อ</a><form action="/logout" method="post"><button>ออกจากระบบ</button></form>
+    <% if (user) { %><a href="/orders">คำสั่งซื้อ</a><a href="/notifications">แจ้งเตือน<span class="count" data-news aria-live="polite" <%= news ? '' : 'hidden' %>><%= news %></span></a><form action="/logout" method="post"><button>ออกจากระบบ</button></form>
     <% } else { %><a href="/login">เข้าสู่ระบบ</a><% } %>
     <a href="/cart">ตะกร้า<% if (cartCount) { %><span class="count"><%= cartCount %></span><% } %></a>
     <form class="lang" action="/lang"><input type="hidden" name="next" value="<%= url %>"><select name="set" aria-label="Language / ภาษา" data-autosubmit><% for (const [code, name] of Object.entries(LANGS)) { %><option value="<%= code %>" lang="<%= code %>" <%= code === lang ? 'selected' : '' %>><%= name %></option><% } %></select><noscript><button>OK</button></noscript></form>

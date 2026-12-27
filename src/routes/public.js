@@ -6,6 +6,7 @@ const { text, need, shopFields, uniqueName } = require('../form');
 const { receiveSlip, saveImages, sendImage } = require('../uploads');
 const { qrDataUrl } = require('../promptpay');
 const { LANGS } = require('../i18n');
+const news = require('../notify');
 
 const { UserError } = m;
 const LISTING = `FROM products p JOIN shops s ON s.id = p.shop_id JOIN categories c ON c.id = p.category_id
@@ -167,6 +168,10 @@ router.post('/register', account('public/register', 'สมัครสมาช
   auth.createUser({ email: text(req.body.email), name: text(req.body.name, 100), password: String(req.body.password || '') })));
 router.post('/logout', async (req, res) => { await auth.endSession(req, res); res.redirect(303, '/'); });
 
+// ---- notifications
+router.get('/notifications', auth.requireUser, async (req, res) => res.page('public/notifications', 'แจ้งเตือน', { items: await news.open(req.user.id) }));
+router.get('/notifications/count', async (req, res) => res.set('Cache-Control', 'no-store').json(await news.unread(req.user)));
+
 // ---- open a shop
 router.get('/sell', async (req, res) => {
   if (req.shop && ['approved', 'suspended'].includes(req.shop.status)) return res.redirect('/seller');
@@ -176,11 +181,14 @@ router.post('/sell', auth.requireUser, async (req, res) => {
   try {
     const f = shopFields(req.body);
     if (req.shop && req.shop.status !== 'rejected') throw new UserError('คุณมีร้านอยู่แล้ว');
-    await uniqueName(() => (req.shop
+    await uniqueName(() => db.tx(async () => {
+      await (req.shop
       ? db.run(`UPDATE shops SET name=@name, description=@description, province=@province, phone=@phone, bank_name=@bank_name,
           bank_account=@bank_account, bank_holder=@bank_holder, shipping_fee=@shipping_fee, status='pending' WHERE id=@id`, { ...f, id: req.shop.id })
       : db.run(`INSERT INTO shops (owner_id,name,description,province,phone,bank_name,bank_account,bank_holder,shipping_fee,created_at)
-          VALUES (@owner,@name,@description,@province,@phone,@bank_name,@bank_account,@bank_holder,@shipping_fee,@now)`, { ...f, owner: req.user.id, now: Date.now() })));
+          VALUES (@owner,@name,@description,@province,@phone,@bank_name,@bank_account,@bank_holder,@shipping_fee,@now)`, { ...f, owner: req.user.id, now: Date.now() }));
+      await news.notifyAdmins('/admin/shops', 'มีร้านใหม่สมัคร: {0} รออนุมัติ', f.name);
+    }));
   } catch (e) {
     if (!(e instanceof UserError)) throw e;
     return res.page('public/sell', 'เปิดร้านกับเรา', { v: req.body, rate: await m.defaultRate(), error: req.t(e) });

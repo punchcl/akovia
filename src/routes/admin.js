@@ -25,10 +25,7 @@ router.get('/', async (req, res) => res.page('admin/home', 'ภาพรวม�
 router.get('/shops', async (req, res) => res.page('admin/shops', 'ร้านค้า', {
   shops: await db.all("SELECT s.*, u.email FROM shops s JOIN users u ON u.id = s.owner_id ORDER BY s.status = 'pending' DESC, s.id DESC"), rate: await m.defaultRate(),
 }));
-router.post('/shops/:id/status', async (req, res) => res.act('/admin/shops', 'อัปเดตสถานะร้านแล้ว', async () => {
-  if (!['approved', 'rejected', 'suspended'].includes(req.body.status)) throw new UserError('สถานะไม่ถูกต้อง');
-  await db.run('UPDATE shops SET status = ? WHERE id = ?', req.body.status, req.params.id);
-}));
+router.post('/shops/:id/status', async (req, res) => res.act('/admin/shops', 'อัปเดตสถานะร้านแล้ว', () => m.decideShop(req.params.id, req.body.status)));
 router.post('/shops/:id/commission', async (req, res) => res.act('/admin/shops', 'บันทึกค่าคอมมิชชั่นแล้ว มีผลกับคำสั่งซื้อใหม่', async () => {
   const bps = text(req.body.percent) === '' ? null : hundredths(req.body.percent, 'เปอร์เซ็นต์', { max: 10000 });
   await db.run('UPDATE shops SET commission_bps = ? WHERE id = ?', bps, req.params.id);
