@@ -2,19 +2,15 @@
 @font-face{font-family:Plex;font-weight:400;src:url(/fonts/ibm-plex-sans-thai-latin-400-normal.woff2);unicode-range:U+0000-00FF,U+2013-2026;font-display:swap}
 @font-face{font-family:Plex;font-weight:600;src:url(/fonts/ibm-plex-sans-thai-thai-600-normal.woff2);unicode-range:U+0E00-0E7F,U+200B-200D;font-display:swap}
 @font-face{font-family:Plex;font-weight:600;src:url(/fonts/ibm-plex-sans-thai-latin-600-normal.woff2);unicode-range:U+0000-00FF,U+2013-2026;font-display:swap}
-@font-face{font-family:Trirong;font-weight:400;src:url(/fonts/trirong-thai-400-normal.woff2);unicode-range:U+0E00-0E7F,U+200B-200D;font-display:swap}
-@font-face{font-family:Trirong;font-weight:400;src:url(/fonts/trirong-latin-400-normal.woff2);unicode-range:U+0000-00FF,U+2013-2026;font-display:swap}
-@font-face{font-family:Trirong;font-weight:500;src:url(/fonts/trirong-thai-500-normal.woff2);unicode-range:U+0E00-0E7F,U+200B-200D;font-display:swap}
-@font-face{font-family:Trirong;font-weight:500;src:url(/fonts/trirong-latin-500-normal.woff2);unicode-range:U+0000-00FF,U+2013-2026;font-display:swap}
 :root{color-scheme:dark;--ink:#f7f6f4;--soft:#c0bfc7;--line:#383a42;--bg:#08090b;--wash:#16171b;--field:#101115;--edge:#83858f;--red:#ffa596;--sheen:#cfd3df;
---pearl:linear-gradient(105deg,#fff 0%,#e4eff0 24%,#f5e4ec 47%,#dfe2f2 70%,#fbf5e8 100%);--sans:Plex,"PingFang SC","Hiragino Sans","Noto Sans CJK SC","Microsoft YaHei","Yu Gothic",sans-serif;--serif:Trirong,"Songti SC","Hiragino Mincho ProN","Noto Serif CJK SC","Yu Mincho",serif}
+--pearl:linear-gradient(105deg,#fff 0%,#e4eff0 24%,#f5e4ec 47%,#dfe2f2 70%,#fbf5e8 100%);--sans:Plex,"PingFang SC","Hiragino Sans","Noto Sans CJK SC","Microsoft YaHei","Yu Gothic",sans-serif}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;font:400 16px/1.7 var(--sans);color:var(--ink);background:var(--bg);display:flex;flex-direction:column;min-height:100vh}
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(#08090bd6,#08090bd6),url(/nacre.webp) center/cover}
-:lang(ja){--sans:Plex,"Hiragino Sans","Yu Gothic","Noto Sans CJK JP",sans-serif;--serif:Trirong,"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif}
+:lang(ja){--sans:Plex,"Hiragino Sans","Yu Gothic","Noto Sans CJK JP",sans-serif}
 main{flex:1;width:100%}
 a{color:inherit;text-underline-offset:4px;text-decoration-color:var(--sheen)}img{max-width:100%;display:block}
-h1,h2{font-family:var(--serif);font-weight:400;line-height:1.45;text-wrap:balance;margin:0}
+h1,h2{font-weight:600;line-height:1.45;text-wrap:balance;margin:0}
 h1{font-size:clamp(1.7rem,3.6vw,2.3rem)}h2{font-size:1.5rem}h3{font-size:1.02rem;font-weight:600;margin:0}
 p{margin:0}.soft{color:var(--soft)}.small{font-size:.88rem}
 .wrap{width:min(1180px,100% - 40px);margin-inline:auto}
@@ -32,7 +28,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .top{background:var(--bg);border-bottom:1px solid var(--line)}
 .top .bar{display:flex;align-items:center;gap:10px 36px;padding:18px 0;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:12px;text-decoration:none;line-height:1.2}.brand img{width:40px}
-.brand b{display:block;font:500 1.6rem/1.15 var(--serif)}.brand small{color:var(--soft);font-size:.8rem}
+.brand b{display:block;font:600 1.6rem/1.15 var(--sans)}.brand small{color:var(--soft);font-size:.8rem}
 .top nav{display:flex;gap:2px 22px;align-items:center;flex-wrap:wrap}
 .top nav a,.top nav button{padding:8px 0;background:none;border:0;cursor:pointer;text-decoration:none}
 .top a:hover,.top nav button:hover{text-decoration:underline;text-decoration-color:var(--sheen)}
@@ -45,7 +41,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .flash{padding:12px 0;background:#12291d;border-bottom:1px solid #2f5b43}.flash.bad{background:#361a1a;border-color:#7a3d38}
 footer{background:var(--bg);border-top:1px solid var(--line);color:var(--soft);padding:48px 0 36px;font-size:.95rem}
 footer .cols4{display:grid;grid-template-columns:2fr 1fr 1fr;gap:32px}footer h3{color:#fff;margin-bottom:8px}footer a{display:block;padding:4px 0;text-decoration:none}footer a:hover{text-decoration:underline}
-footer b{font:400 1.5rem/1.4 var(--serif);color:#fff;display:block}
+footer b{font:600 1.5rem/1.4 var(--sans);color:#fff;display:block}
 /* hero */
 .hero{background:linear-gradient(90deg,#08090b 8%,#08090bd9 34%,#08090b00 70%),url(/nacre.webp) center/cover;position:relative;overflow:hidden;border-bottom:1px solid var(--line)}
 .hero .art-hero{position:absolute;right:0;top:0;height:100%;width:68%;object-fit:cover}

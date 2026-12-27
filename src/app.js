@@ -4,6 +4,7 @@ const { UserError, priceCart } = require('./market');
 const auth = require('./auth');
 const { LANGS, LOCALES, HTML_LANG, translator, pickLanguage, render } = require('./i18n');
 const { CATEGORIES } = require('./db');
+const { BANKS } = require('./banks');
 
 const SITE = process.env.SITE_NAME || 'Akovia';
 const SLOGAN = 'Music everywhere';
@@ -23,6 +24,7 @@ const STATUS = {
   pending: 'รออนุมัติ', approved: 'เปิดอยู่', rejected: 'ไม่ผ่านการอนุมัติ', suspended: 'ถูกระงับ', requested: 'รอโอน',
 };
 const helpers = {
+  BANKS,
   SITE, SLOGAN, CATEGORIES, LANGS,
   baht: (satang) => '฿' + money.format(satang / 100),
   pct: (bps) => money.format(bps / 100) + '%',
@@ -38,9 +40,7 @@ app.use((req, res, next) => {
 });
 app.get('/healthz', (req, res) => res.send('ok')); // for the host; does not wake the database
 app.use(express.static(path.join(root, 'public')));
-for (const f of ['trirong', 'ibm-plex-sans-thai']) {
-  app.use('/fonts', express.static(path.join(root, 'node_modules/@fontsource', f, 'files'), { maxAge: '30d' }));
-}
+app.use('/fonts', express.static(path.join(root, 'node_modules/@fontsource/ibm-plex-sans-thai/files'), { maxAge: '30d' }));
 
 // CSRF defence: browsers always send Origin on POST, and it must be this site.
 app.use((req, res, next) => {

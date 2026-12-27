@@ -347,5 +347,7 @@
  "เปิดอยู่": "Open",
  "ไม่ผ่านการอนุมัติ": "Rejected",
  "ถูกระงับ": "Suspended",
- "จัดส่งเฉพาะที่อยู่ในประเทศไทย": "Delivery within Thailand only"
+ "จัดส่งเฉพาะที่อยู่ในประเทศไทย": "Delivery within Thailand only",
+ "เลือกธนาคาร": "Choose a bank",
+ "กรุณาเลือกธนาคารจากรายการ": "Please choose a bank from the list"
 }

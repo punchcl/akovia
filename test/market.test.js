@@ -47,7 +47,7 @@ before(async () => {
 });
 after(async () => { server.close(); await db.close(); fs.rmSync(process.env.DATA_DIR, { recursive: true }); });
 
-const shopForm = (name, fee) => ({ name, province: 'กรุงเทพ', phone: '0812345678', bank_name: 'ธ', bank_account: '1234567890', bank_holder: 'ก', shipping_fee: fee });
+const shopForm = (name, fee) => ({ name, province: 'กรุงเทพ', phone: '0812345678', bank_name: 'ธนาคารกสิกรไทย', bank_account: '1234567890', bank_holder: 'ก', shipping_fee: fee });
 const productForm = (name, price, qty, photos = 1) => { const f = new FormData(); for (let i = 0; i < photos; i++) f.append('images', new Blob([PNG]), 'a.png'); for (const [k, v] of Object.entries({ name, price, stock: qty, category_id: 1, condition: 'new' })) f.set(k, v); return f; };
 
 test('full journey: apply, approve, list, buy from two shops, pay, ship, receive, withdraw', async () => {

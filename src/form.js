@@ -1,4 +1,5 @@
 const { UserError } = require('./market');
+const { isBank } = require('./banks');
 const text = (v, max = 200) => String(v ?? '').trim().slice(0, max);
 function need(body, key, label, max) {
   const v = text(body[key], max);
@@ -15,10 +16,11 @@ function hundredths(v, label, { min = 0, max = 1e9 } = {}) {
 function shopFields(b) {
   const f = {
     name: need(b, 'name', 'ชื่อร้าน', 60), description: text(b.description, 1000), province: need(b, 'province', 'จังหวัด', 60),
-    phone: need(b, 'phone', 'เบอร์โทร', 20), bank_name: need(b, 'bank_name', 'ธนาคาร', 60),
+    phone: need(b, 'phone', 'เบอร์โทร', 20), bank_name: text(b.bank_name),
     bank_account: need(b, 'bank_account', 'เลขที่บัญชี', 20).replace(/[-\s]/g, ''), bank_holder: need(b, 'bank_holder', 'ชื่อบัญชี', 100),
     shipping_fee: hundredths(b.shipping_fee || '0', 'ค่าจัดส่ง'),
   };
+  if (!isBank(f.bank_name)) throw new UserError('กรุณาเลือกธนาคารจากรายการ');
   if (!/^\d{8,15}$/.test(f.bank_account)) throw new UserError('เลขที่บัญชีต้องเป็นตัวเลข 8–15 หลัก');
   if (!/^[\d\s+-]{9,20}$/.test(f.phone)) throw new UserError('เบอร์โทรไม่ถูกต้อง');
   return f;

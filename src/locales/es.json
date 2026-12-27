@@ -290,5 +290,7 @@
  "เปิดอยู่": "Abierta",
  "ไม่ผ่านการอนุมัติ": "Rechazada",
  "ถูกระงับ": "Suspendida",
- "จัดส่งเฉพาะที่อยู่ในประเทศไทย": "Solo enviamos a direcciones de Tailandia"
+ "จัดส่งเฉพาะที่อยู่ในประเทศไทย": "Solo enviamos a direcciones de Tailandia",
+ "เลือกธนาคาร": "Elige un banco",
+ "กรุณาเลือกธนาคารจากรายการ": "Elige un banco de la lista"
 }
