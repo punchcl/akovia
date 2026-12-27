@@ -2,8 +2,8 @@ const router = require('express').Router();
 const { db } = require('../db');
 const m = require('../market');
 const auth = require('../auth');
-const { text, need, hundredths, shopFields, uniqueName } = require('../form');
-const { MAX_PHOTOS, receivePhotos, saveImages, dropImage, sendImage } = require('../uploads');
+const { text, need, hundredths, shopFields, shippingFields, shippingForm, uniqueName } = require('../form');
+const { MAX_PHOTOS, receivePhotos, receiveLogo, saveImages, saveLogo, dropImage, sendImage } = require('../uploads');
 
 const CARRIERS = require('../carriers');
 
@@ -36,7 +36,7 @@ const save = async (req, res) => {
     const f = {
       name: need(b, 'name', 'ชื่อสินค้า', 120), brand: text(b.brand, 60), description: text(b.description, 4000),
       category_id: Number(b.category_id), condition: b.condition === 'used' ? 'used' : 'new',
-      price: hundredths(b.price, 'ราคา', { min: 100 }), stock: Number(b.stock),
+      price: hundredths(b.price, 'ราคา', { min: 100 }), stock: Number(b.stock), ...shippingFields(b),
     };
     if (!(await categories()).some((c) => c.id === f.category_id)) throw new UserError('กรุณาเลือกหมวดหมู่');
     if (!text(b.stock) || !Number.isInteger(f.stock) || f.stock < 0 || f.stock > 99999) throw new UserError('จำนวนสต็อกไม่ถูกต้อง');
@@ -51,11 +51,12 @@ const save = async (req, res) => {
       f.images = [...keep, ...(await saveImages(req, 'product')).map((name) => '/uploads/' + name)];
       if (req.product) {
         await db.run(`UPDATE products SET name=@name, brand=@brand, description=@description, category_id=@category_id, condition=@condition,
-          price=@price, stock=@stock, images=@images WHERE id=@id`, { ...f, id: req.product.id });
+          price=@price, stock=@stock, images=@images,
+          shipping_fee=@shipping_fee, shipping_extra=@shipping_extra, shipping_rates=@shipping_rates WHERE id=@id`, { ...f, id: req.product.id });
         for (const url of before) if (!keep.includes(url)) await dropImage(url);
       } else {
-        await db.run(`INSERT INTO products (shop_id,category_id,name,brand,condition,description,price,stock,images,created_at)
-          VALUES (@shop,@category_id,@name,@brand,@condition,@description,@price,@stock,@images,@now)`, { ...f, shop: req.shop.id, now: Date.now() });
+        await db.run(`INSERT INTO products (shop_id,category_id,name,brand,condition,description,price,stock,images,shipping_fee,shipping_extra,shipping_rates,created_at)
+          VALUES (@shop,@category_id,@name,@brand,@condition,@description,@price,@stock,@images,@shipping_fee,@shipping_extra,@shipping_rates,@now)`, { ...f, shop: req.shop.id, now: Date.now() });
       }
     });
   } catch (e) {
@@ -65,9 +66,13 @@ const save = async (req, res) => {
   res.flash('บันทึกสินค้าแล้ว');
   return res.redirect(303, '/seller/products');
 };
-router.get('/products/new', async (req, res) => form(req, res, null, { stock: 1 }));
+router.get('/products/new', async (req, res) => {
+  // Start from the shipping of the newest product, so the fees are only typed once.
+  const last = await db.get('SELECT shipping_fee, shipping_extra, shipping_rates FROM products WHERE shop_id = ? ORDER BY id DESC LIMIT 1', req.shop.id);
+  return form(req, res, null, { stock: 1, ...(last && shippingForm(last, req.shop)) });
+});
 router.post('/products/new', receivePhotos, save);
-router.get('/products/:id', own, async (req, res) => form(req, res, req.product, { ...req.product, price: req.product.price / 100 }));
+router.get('/products/:id', own, async (req, res) => form(req, res, req.product, { ...req.product, price: req.product.price / 100, ...shippingForm(req.product, req.shop) }));
 router.post('/products/:id', own, receivePhotos, save);
 router.post('/products/:id/toggle', own, async (req, res) => res.act('/seller/products', req.product.active ? 'ซ่อนสินค้าแล้ว' : 'เปิดขายแล้ว', () =>
   db.run('UPDATE products SET active = 1 - active WHERE id = ?', req.product.id)));
@@ -100,12 +105,15 @@ router.get('/payouts', async (req, res) => res.page('seller/payouts', 'ราย
 }));
 router.post('/payouts', async (req, res) => res.act('/seller/payouts', 'ส่งคำขอถอนเงินแล้ว', () => m.requestPayout(req.shop.id)));
 
-router.get('/settings', async (req, res) => res.page('seller/settings', 'ตั้งค่าร้าน', { v: { ...req.shop, shipping_fee: req.shop.shipping_fee / 100 } }));
-router.post('/settings', async (req, res) => {
+router.get('/settings', async (req, res) => res.page('seller/settings', 'ตั้งค่าร้าน', { v: req.shop }));
+router.post('/settings', receiveLogo, async (req, res) => {
   try {
     const f = shopFields(req.body);
-    await uniqueName(() => db.run(`UPDATE shops SET name=@name, description=@description, province=@province, phone=@phone, bank_name=@bank_name,
-      bank_account=@bank_account, bank_holder=@bank_holder, shipping_fee=@shipping_fee WHERE id=@id`, { ...f, id: req.shop.id }));
+    await uniqueName(() => db.tx(async () => {
+      f.logo = await saveLogo(req, req.shop.logo);
+      await db.run(`UPDATE shops SET name=@name, description=@description, province=@province, phone=@phone, bank_name=@bank_name,
+      bank_account=@bank_account, bank_holder=@bank_holder, address=@address, postcode=@postcode, logo=@logo WHERE id=@id`, { ...f, id: req.shop.id });
+    }));
   } catch (e) {
     if (!(e instanceof UserError)) throw e;
     return res.page('seller/settings', 'ตั้งค่าร้าน', { v: req.body, error: req.t(e) });

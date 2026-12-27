@@ -11,7 +11,7 @@ const { BANKS } = require('../src/banks');
 const { PROVINCES } = require('../src/provinces');
 
 after(async () => { await db.close(); fs.rmSync(process.env.DATA_DIR, { recursive: true }); });
-const form = (bank_name, province = 'ตาก') => ({ name: 'ร้าน', province, phone: '0812345678', bank_name, bank_account: '1234567890', bank_holder: 'ก' });
+const form = (bank_name, province = 'ตาก') => ({ name: 'ร้าน', province, address: '1', postcode: '63000', phone: '0812345678', bank_name, bank_account: '1234567890', bank_holder: 'ก' });
 test('a shop can only be paid to a listed bank', () => {
   const names = BANKS.flatMap((g) => g.banks.map(([th]) => th));
   assert.equal(new Set(names).size, names.length);

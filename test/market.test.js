@@ -47,13 +47,13 @@ before(async () => {
 });
 after(async () => { server.close(); await db.close(); fs.rmSync(process.env.DATA_DIR, { recursive: true }); });
 
-const shopForm = (name, fee) => ({ name, province: 'กรุงเทพมหานคร', phone: '0812345678', bank_name: 'ธนาคารกสิกรไทย', bank_account: '1234567890', bank_holder: 'ก', shipping_fee: fee });
-const productForm = (name, price, qty, photos = 1) => { const f = new FormData(); for (let i = 0; i < photos; i++) f.append('images', new Blob([PNG]), 'a.png'); for (const [k, v] of Object.entries({ name, price, stock: qty, category_id: 1, condition: 'new' })) f.set(k, v); return f; };
+const shopForm = (name) => { const f = new FormData(); f.set('logo', new Blob([PNG]), 'l.png'); for (const [k, v] of Object.entries({ name, province: 'กรุงเทพมหานคร', address: '1 ถนนร้าน', postcode: '10110', phone: '0812345678', bank_name: 'ธนาคารกสิกรไทย', bank_account: '1234567890', bank_holder: 'ก' })) f.set(k, v); return f; };
+const productForm = (name, price, qty, photos = 1) => { const f = new FormData(); for (let i = 0; i < photos; i++) f.append('images', new Blob([PNG]), 'a.png'); for (const [k, v] of Object.entries({ name, price, stock: qty, category_id: 1, shipping_fee: name === 'กีตาร์' ? '50' : '0', shipping_extra: '0', condition: 'new' })) f.set(k, v); return f; };
 
 test('full journey: apply, approve, list, buy from two shops, pay, ship, receive, withdraw', async () => {
   const { s1, s2, buyer, other, admin } = people;
-  await s1.post('/sell', shopForm('ร้านหนึ่ง', '50'));
-  await s2.post('/sell', shopForm('ร้านสอง', '0'));
+  await s1.post('/sell', shopForm('ร้านหนึ่ง'));
+  await s2.post('/sell', shopForm('ร้านสอง'));
   assert.equal((await s1.get('/seller')).to, '/sell', 'pending shop has no back office');
   assert.equal((await s1.post('/admin/shops/1/status', { status: 'approved' })).status, 404, 'seller cannot approve themselves');
   await admin.post('/admin/shops/1/status', { status: 'approved', percent: '0' });
@@ -69,7 +69,7 @@ test('full journey: apply, approve, list, buy from two shops, pay, ship, receive
 
   await buyer.post('/cart', { product_id: 1, qty: 2, mode: 'add' });
   await buyer.post('/cart', { product_id: 2, qty: 1, mode: 'add' });
-  const address = { recipient: 'ข', phone: '0899999999', address: 'บ้าน' };
+  const address = { recipient: 'ข', phone: '0899999999', address: 'บ้าน', province: 'ตาก' };
   assert.match((await buyer.post('/checkout', { ...address, total: 1 })).text, /ราคาหรือจำนวนสินค้าเปลี่ยนไป/);
   const total = 199998 + 5000 + 200000;
   await buyer.post('/checkout', { ...address, total });
@@ -211,6 +211,54 @@ test('a slip with no money behind it is never paid out', async () => {
   assert.equal((await m.balance(1)).available, fake.p.net, 'and back when the money turns up');
   await db.run('UPDATE products SET stock = 1 WHERE id = 1');
   assert.equal((await buyer.post(`/admin/orders/${good.o.id}/missing`)).status, 404);
+});
+
+test('shipping follows the province, and further pieces of the same product', async () => {
+  const { s1, buyer, other } = people;
+  const f = productForm('กลองใหญ่', '100', '9');
+  for (const [k, v] of Object.entries({ shipping_fee: '100', shipping_extra: '', 'rate:Chiang Mai': '80', 'rate:Yala': '250.50', 'rate:Nowhere': '1' })) f.set(k, v);
+  await s1.post('/seller/products/new', f);
+  const p = await db.get('SELECT * FROM products ORDER BY id DESC LIMIT 1');
+  assert.deepEqual(JSON.parse(p.shipping_rates), { เชียงใหม่: 8000, ยะลา: 25050 });
+  const fee = async (qty, province) => (await m.priceCart(new Map([[p.id, qty]]), province)).shipping;
+  assert.deepEqual([await fee(1), await fee(2), await fee(1, 'ตาก'), await fee(3, 'เชียงใหม่')], [10000, 20000, 10000, 24000]);
+  await db.run('UPDATE products SET shipping_extra = 1000 WHERE id = ?', p.id);
+  assert.equal(await fee(3, 'ยะลา'), 27050);
+  await db.run('UPDATE products SET shipping_extra = 0 WHERE id = ?', p.id);
+  assert.equal(await fee(3), 10000);
+  assert.match((await s1.get('/seller/products/new')).text, /name="rate:Yala" inputmode="decimal" value="250.5"/, 'the next product starts with the same fees');
+  assert.match((await buyer.get('/products/' + p.id)).text, /฿80–฿250.5/);
+
+  await other.post('/cart', { product_id: p.id, qty: 1, mode: 'add' });
+  const to = { recipient: 'ข', phone: '0899999999', address: 'บ้าน', province: 'ยะลา' };
+  const quote = (await other.post('/checkout/quote', to)).text;
+  assert.match(quote, /name="total" value="35050"/);
+  assert.match(quote, /method="post" action="\/checkout"/, 'the order button on this page places the order');
+  assert.match((await other.post('/checkout', { ...to, total: 20000 })).text, /ราคาหรือจำนวนสินค้าเปลี่ยนไป/, 'a total for another province is refused');
+  assert.match((await other.post('/checkout', { ...to, province: 'ปลอม', total: 20000 })).text, /กรุณาเลือกจังหวัด/);
+  await other.post('/checkout', { ...to, total: 35050 });
+  const o = await lastOrder();
+  assert.deepEqual([o.total, o.address], [35050, 'บ้าน\nยะลา']);
+  await m.cancelUnpaid(o.id);
+  await db.run('UPDATE products SET active = 0 WHERE id = ?', p.id);
+});
+
+test('a shop page shows its address and logo, never its phone or bank', async () => {
+  const { s1, buyer } = people;
+  const page = (await buyer.get('/shops/1')).text;
+  assert.match(page, /1 ถนนร้าน กรุงเทพมหานคร 10110/);
+  assert.match(page, /class="logo big" src="\/uploads\//);
+  assert.ok(!page.includes('0812345678') && !page.includes('1234567890'));
+  const logo = async () => (await db.get('SELECT logo FROM shops WHERE id = 1')).logo;
+  const before = await logo();
+  const f = shopForm('ร้านหนึ่ง'); f.delete('logo');
+  assert.equal((await s1.post('/seller/settings', f)).status, 303);
+  assert.equal(await logo(), before, 'kept when no new file is sent');
+  await s1.post('/seller/settings', shopForm('ร้านหนึ่ง'));
+  assert.notEqual(await logo(), before);
+  assert.equal((await buyer.get(before)).status, 404, 'the old file is gone');
+  const bad = shopForm('ร้านสาม'); bad.delete('logo');
+  assert.match((await buyer.post('/sell', bad)).text, /กรุณาใส่โลโก้ร้านหรือรูปผู้ขาย/);
 });
 
 test('simultaneous buyers and withdrawals', async () => {

@@ -3,7 +3,7 @@ document.addEventListener('submit', (e) => {
   if (msg && !confirm(msg)) e.preventDefault();
 });
 document.addEventListener('change', (e) => {
-  if (e.target.matches('[data-autosubmit]')) e.target.form.requestSubmit();
+  if (e.target.matches('[data-autosubmit]')) e.target.form.requestSubmit(document.getElementById(e.target.dataset.autosubmit)); // the value names the button to press
   if (e.target.matches('input[type=file]') && e.target.files[0]) takePhotos(e.target);
 });
 // Shows the commission and what the seller keeps while they type a price.

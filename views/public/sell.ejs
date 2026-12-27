@@ -4,5 +4,5 @@
 <h2>เงินเข้าร้านเมื่อไร</h2><p>ผู้ซื้อจ่ายเงินเข้าแพลตฟอร์มก่อน ร้านจัดส่งพร้อมใส่เลขพัสดุ เมื่อผู้ซื้อยืนยันรับของ หรือครบ 7 วันโดยไม่มีปัญหา ยอดจะถอนเข้าบัญชีร้านได้</p>
 <p>ร้านเป็นผู้ตรวจสลิปและยืนยันคำสั่งซื้อเอง หากไม่มีเงินเข้าบัญชีแพลตฟอร์มจริง เช่น สลิปปลอม จะถอนยอดของคำสั่งซื้อนั้นไม่ได้</p></div>
 <div class="stack"><h2>สมัครเปิดร้าน</h2><% if (shop && shop.status === 'rejected') { %><p class="error">ใบสมัครก่อนหน้าไม่ผ่านการอนุมัติ แก้ไขข้อมูลแล้วส่งใหม่ได้</p><% } %><% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
-<% if (user) { %><form class="fields" method="post" action="/sell"><%- include('../_shop-fields') %><button class="btn">ส่งใบสมัคร</button></form>
+<% if (user) { %><form class="fields" method="post" action="/sell" enctype="multipart/form-data"><%- include('../_shop-fields') %><button class="btn">ส่งใบสมัคร</button></form>
 <% } else { %><p>สร้างบัญชีก่อน แล้วกลับมากรอกข้อมูลร้านในหน้านี้</p><div class="row"><a class="btn" href="/register?next=/sell">สมัครสมาชิก</a><a class="btn line" href="/login?next=/sell">มีบัญชีแล้ว</a></div><% } %></div></div><% } %></div>

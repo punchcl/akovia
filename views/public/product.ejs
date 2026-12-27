@@ -8,7 +8,7 @@
     <% if (shop && shop.id === p.shop_id) { %><p class="panel">นี่คือสินค้าในร้านของคุณ <a href="/seller/products/<%= p.id %>">แก้ไขสินค้า</a></p>
     <% } else { %><form class="row" method="post" action="/cart"><input type="hidden" name="product_id" value="<%= p.id %>"><input type="hidden" name="mode" value="add">
       <input style="width:84px" type="number" name="qty" value="1" min="1" max="<%= Math.max(1, p.stock) %>" aria-label="จำนวน"><button class="btn" <%= p.stock ? '' : 'disabled' %>>เพิ่มลงตะกร้า</button></form><% } %>
-    <div class="panel"><h3><a href="/shops/<%= p.shop_id %>"><%= p.shop_name %></a></h3><p class="small soft">ส่งจาก<%= p.province %> · ค่าส่ง <%= p.shipping_fee ? baht(p.shipping_fee) + ' ต่อคำสั่งซื้อ' : 'ฟรี' %></p></div>
+    <div class="panel shopline"><% if (p.logo) { %><img class="logo" src="<%= p.logo %>" alt=""><% } %><div><h3><a href="/shops/<%= p.shop_id %>"><%= p.shop_name %></a></h3><p class="small soft">ส่งจาก<%= p.province %> · ค่าส่ง <%= fee[1] ? (fee[0] === fee[1] ? baht(fee[0]) : `${baht(fee[0])}–${baht(fee[1])} ตามจังหวัดปลายทาง`) : 'ฟรี' %></p></div></div>
     <p class="pre"><%= p.description %></p>
   </div></div>
   <% if (more.length) { %><section class="section"><h2>ในหมวดเดียวกัน</h2><%- include('_cards', { products: more }) %></section><% } %>

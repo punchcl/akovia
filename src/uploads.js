@@ -4,7 +4,7 @@ const { db } = require('./db');
 const { UserError } = require('./market');
 
 const MAX_PHOTOS = 5;
-const form = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: MAX_PHOTOS, fields: 30 } });
+const form = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: MAX_PHOTOS, fields: 130 } });
 
 // Parses a multipart form; an upload problem becomes req.uploadError so the form can be shown again.
 const receive = (parse) => (req, res, next) => parse(req, res, (err) => {
@@ -18,6 +18,7 @@ const receive = (parse) => (req, res, next) => parse(req, res, (err) => {
   next(err);
 });
 const receiveSlip = receive(form.array('image', 1));
+const receiveLogo = receive(form.array('logo', 1));
 const receivePhotos = receive(form.array('images', MAX_PHOTOS));
 
 // The type is taken from the file's own bytes, never from its name.
@@ -41,6 +42,14 @@ async function saveImages(req, kind) {
 }
 const dropImage = async (url) => { if (url?.startsWith('/uploads/')) await db.run("DELETE FROM files WHERE name = ? AND kind = 'product'", url.slice(9)); };
 
+// The shop's logo or the seller's photo. Without a new file the old one stays.
+async function saveLogo(req, old) {
+  const [name] = await saveImages(req, 'product');
+  if (!name && !old) throw new UserError('กรุณาใส่โลโก้ร้านหรือรูปผู้ขาย');
+  if (name) await dropImage(old);
+  return name ? '/uploads/' + name : old;
+}
+
 // Keeps recent product photos in memory so they do not use up the database's transfer allowance.
 const RECENT_BYTES = 60 * 1024 * 1024;
 const recent = new Map();
@@ -62,4 +71,4 @@ async function sendImage(res, name, kind, cacheControl) {
   }
   return res.set({ 'Content-Type': f.type, 'Cache-Control': cacheControl }).send(Buffer.from(f.data));
 }
-module.exports = { MAX_PHOTOS, receiveSlip, receivePhotos, saveImages, dropImage, sendImage };
+module.exports = { MAX_PHOTOS, receiveSlip, receivePhotos, receiveLogo, saveImages, saveLogo, dropImage, sendImage };

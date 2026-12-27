@@ -1,6 +1,7 @@
 // All rules that move money, stock or order status live here.
 const crypto = require('crypto');
 const { db } = require('./db');
+const { rates, shippingFor } = require('./shipping');
 const { notify, notifyAdmins, forgetOld } = require('./notify');
 
 // A problem to show to the user. key is translated by i18n.js; args fill {0}, {1}...
@@ -25,10 +26,10 @@ function split(subtotal, shipping, bps) {
   return { commission, net: subtotal - commission + shipping };
 }
 
-// cart: Map(productId -> qty). Returns lines grouped by shop, dropping unavailable products.
-async function priceCart(cart) {
+// cart: Map(productId -> qty). Shipping is for the given province, or the normal fee when none is chosen yet. Returns lines grouped by shop, dropping unavailable products.
+async function priceCart(cart, province) {
   const products = cart.size ? await db.all(`
-    SELECT p.*, p.images[1] AS image, s.name AS shop_name, s.shipping_fee, s.commission_bps, s.owner_id, c.art
+    SELECT p.*, p.images[1] AS image, s.name AS shop_name, s.shipping_fee AS shop_shipping_fee, s.commission_bps, s.owner_id, c.art
     FROM products p JOIN shops s ON s.id = p.shop_id JOIN categories c ON c.id = p.category_id
     WHERE p.id = ANY(?::int[]) AND p.active = 1 AND p.stock > 0 AND s.status = 'approved'
     ORDER BY p.shop_id, p.id`, [...cart.keys()]) : [];
@@ -37,19 +38,21 @@ async function priceCart(cart) {
     const qty = Math.min(cart.get(p.id), p.stock);
     let g = groups.at(-1);
     if (g?.id !== p.shop_id) {
-      g = { id: p.shop_id, name: p.shop_name, ownerId: p.owner_id, shipping: p.shipping_fee, bps: p.commission_bps, items: [], subtotal: 0, count: 0 };
+      g = { id: p.shop_id, name: p.shop_name, ownerId: p.owner_id, shipping: 0, bps: p.commission_bps, items: [], subtotal: 0, count: 0 };
       groups.push(g);
     }
     g.items.push({ product: p, qty });
     g.subtotal += p.price * qty;
+    g.shipping += shippingFor(p, qty, province);
     g.count += qty;
   }
   const sum = (key) => groups.reduce((n, g) => n + g[key], 0);
-  return { groups, subtotal: sum('subtotal'), shipping: sum('shipping'), total: sum('subtotal') + sum('shipping'), count: sum('count') };
+  return { groups, subtotal: sum('subtotal'), shipping: sum('shipping'), total: sum('subtotal') + sum('shipping'), count: sum('count'),
+    varies: products.some((p) => Object.keys(rates(p)).length > 0) };
 }
 
-const placeOrder = (userId, cart, { recipient, phone, address }, expectedTotal) => db.tx(async () => {
-  const priced = await priceCart(cart);
+const placeOrder = (userId, cart, { recipient, phone, address, province }, expectedTotal) => db.tx(async () => {
+  const priced = await priceCart(cart, province);
   if (!priced.groups.length) throw new UserError('ไม่มีสินค้าที่สั่งซื้อได้ในตะกร้า');
   if (priced.total !== expectedTotal) throw new UserError('ราคาหรือจำนวนสินค้าเปลี่ยนไป กรุณาตรวจสอบยอดอีกครั้งก่อนยืนยัน');
   if (priced.groups.some((g) => g.ownerId === userId)) throw new UserError('ไม่สามารถสั่งซื้อสินค้าจากร้านของตัวเองได้');
@@ -57,7 +60,7 @@ const placeOrder = (userId, cart, { recipient, phone, address }, expectedTotal) 
   const now = Date.now();
   const code = 'AK' + crypto.randomBytes(5).toString('hex').toUpperCase();
   const { id: orderId } = await db.run(`INSERT INTO orders (code,user_id,recipient,phone,address,total,expires_at,created_at)
-    VALUES (?,?,?,?,?,?,?,?) RETURNING id`, code, userId, recipient, phone, address, priced.total, now + PAY_WINDOW, now);
+    VALUES (?,?,?,?,?,?,?,?) RETURNING id`, code, userId, recipient, phone, province ? `${address}\n${province}` : address, priced.total, now + PAY_WINDOW, now);
   const fallback = await defaultRate();
   for (const g of priced.groups) {
     const bps = g.bps ?? fallback;

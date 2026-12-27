@@ -1,3 +1,4 @@
 <div class="sum"><span>ราคาสินค้า</span><span><%= baht(cart.subtotal) %></span></div>
 <% cart.groups.forEach((g) => { %><div class="sum small soft"><span>ค่าส่ง <%= g.name %></span><span><%= g.shipping ? baht(g.shipping) : 'ฟรี' %></span></div><% }) %>
+<% if (cart.varies && !cart.province) { %><p class="small soft">ค่าส่งอาจเปลี่ยนตามจังหวัดปลายทาง</p><% } %>
 <div class="sum total"><span>รวมทั้งหมด</span><span><%= baht(cart.total) %></span></div>

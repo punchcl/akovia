@@ -128,6 +128,14 @@ const SCHEMA = [
   'ALTER TABLE orders ADD COLUMN IF NOT EXISTS money_missing BOOLEAN NOT NULL DEFAULT FALSE',
   // TRUE while a copy still has to be emailed.
   'ALTER TABLE notifications ADD COLUMN IF NOT EXISTS mail BOOLEAN NOT NULL DEFAULT FALSE',
+  // Shown to everyone on the shop's page.
+  "ALTER TABLE shops ADD COLUMN IF NOT EXISTS address TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE shops ADD COLUMN IF NOT EXISTS postcode TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE shops ADD COLUMN IF NOT EXISTS logo TEXT NOT NULL DEFAULT ''",
+  // Shipping is set per product, see shipping.js. NULL fee = a product from before that, which uses shops.shipping_fee.
+  'ALTER TABLE products ADD COLUMN IF NOT EXISTS shipping_fee BIGINT CHECK (shipping_fee >= 0)',
+  'ALTER TABLE products ADD COLUMN IF NOT EXISTS shipping_extra BIGINT CHECK (shipping_extra >= 0)',
+  "ALTER TABLE products ADD COLUMN IF NOT EXISTS shipping_rates TEXT NOT NULL DEFAULT '{}'",
   // Provinces were typed by hand before there was a list.
   "UPDATE shops SET province = 'กรุงเทพมหานคร' WHERE province IN ('กรุงเทพ', 'กรุงเทพฯ', 'กทม', 'กทม.')",
 ];

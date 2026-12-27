@@ -3,7 +3,9 @@ const { db } = require('../db');
 const m = require('../market');
 const auth = require('../auth');
 const { text, need, shopFields, uniqueName } = require('../form');
-const { receiveSlip, saveImages, sendImage } = require('../uploads');
+const { receiveSlip, receiveLogo, saveImages, saveLogo, sendImage } = require('../uploads');
+const { feeRange } = require('../shipping');
+const { isProvince } = require('../provinces');
 const { qrDataUrl } = require('../promptpay');
 const { LANGS } = require('../i18n');
 const news = require('../notify');
@@ -57,16 +59,16 @@ router.get('/products', async (req, res) => {
 });
 
 router.get('/products/:id', async (req, res, next) => {
-  const p = await db.get(`SELECT p.*, p.images[1] AS image, c.name AS category, c.slug, c.art, s.name AS shop_name, s.province, s.shipping_fee ${LISTING} AND p.id = ?`, req.params.id);
+  const p = await db.get(`SELECT p.*, p.images[1] AS image, c.name AS category, c.slug, c.art, s.name AS shop_name, s.province, s.logo, s.shipping_fee AS shop_shipping_fee ${LISTING} AND p.id = ?`, req.params.id);
   if (!p) return next();
   const more = await db.all(`SELECT ${CARD} ${LISTING} AND p.category_id = ? AND p.id <> ? ORDER BY p.stock > 0 DESC, p.id DESC LIMIT 4`, p.category_id, p.id);
-  return res.page('public/product', p.name, { p, more });
+  return res.page('public/product', p.name, { p, more, fee: feeRange(p) });
 });
 
 router.get('/trust', async (req, res) => res.page('public/trust', 'การคุ้มครองผู้ซื้อ'));
 
 router.get('/shops/:id', async (req, res, next) => {
-  const s = await db.get("SELECT id, name, description, province, created_at FROM shops WHERE id = ? AND status = 'approved'", req.params.id);
+  const s = await db.get("SELECT id, name, description, province, address, postcode, logo, created_at FROM shops WHERE id = ? AND status = 'approved'", req.params.id);
   if (!s) return next();
   return res.page('public/shop', s.name, { s, products: await db.all(`SELECT ${CARD} ${LISTING} AND s.id = ? ORDER BY p.id DESC`, s.id) });
 });
@@ -86,15 +88,20 @@ router.post('/cart', async (req, res) => {
 });
 
 const checkoutPage = async (req, res, error = null) => {
-  const cart = await m.priceCart(req.cart);
+  const province = isProvince(req.body?.province) ? req.body.province : undefined;
+  const cart = { ...(await m.priceCart(req.cart, province)), province };
   if (!cart.groups.length) return res.redirect(303, '/cart');
   return res.page('public/checkout', 'ยืนยันคำสั่งซื้อ', { cart, error, v: { recipient: req.user.name, ...req.body } });
 };
 router.get('/checkout', auth.requireUser, async (req, res) => checkoutPage(req, res));
+// Shows the form again with shipping for the chosen province; nothing is ordered.
+router.get('/checkout/quote', (req, res) => res.redirect('/checkout')); // reloads and language changes
+router.post('/checkout/quote', auth.requireUser, async (req, res) => checkoutPage(req, res));
 router.post('/checkout', auth.requireUser, async (req, res) => {
   let code;
   try {
-    const to = { recipient: need(req.body, 'recipient', 'ชื่อผู้รับ', 100), phone: need(req.body, 'phone', 'เบอร์โทร', 20), address: need(req.body, 'address', 'ที่อยู่จัดส่ง', 500) };
+    const to = { recipient: need(req.body, 'recipient', 'ชื่อผู้รับ', 100), phone: need(req.body, 'phone', 'เบอร์โทร', 20), address: need(req.body, 'address', 'ที่อยู่จัดส่ง', 500), province: req.body.province };
+    if (!isProvince(to.province)) throw new UserError('กรุณาเลือกจังหวัดจากรายการ');
     if (!/^[\d\s+-]{9,20}$/.test(to.phone)) throw new UserError('เบอร์โทรไม่ถูกต้อง');
     code = await m.placeOrder(req.user.id, req.cart, to, Number(req.body.total));
   } catch (e) {
@@ -177,16 +184,17 @@ router.get('/sell', async (req, res) => {
   if (req.shop && ['approved', 'suspended'].includes(req.shop.status)) return res.redirect('/seller');
   return res.page('public/sell', 'เปิดร้านกับเรา', { v: req.shop || {}, rate: await m.defaultRate() });
 });
-router.post('/sell', auth.requireUser, async (req, res) => {
+router.post('/sell', auth.requireUser, receiveLogo, async (req, res) => {
   try {
     const f = shopFields(req.body);
     if (req.shop && req.shop.status !== 'rejected') throw new UserError('คุณมีร้านอยู่แล้ว');
     await uniqueName(() => db.tx(async () => {
+      f.logo = await saveLogo(req, req.shop?.logo);
       await (req.shop
       ? db.run(`UPDATE shops SET name=@name, description=@description, province=@province, phone=@phone, bank_name=@bank_name,
-          bank_account=@bank_account, bank_holder=@bank_holder, shipping_fee=@shipping_fee, status='pending' WHERE id=@id`, { ...f, id: req.shop.id })
-      : db.run(`INSERT INTO shops (owner_id,name,description,province,phone,bank_name,bank_account,bank_holder,shipping_fee,created_at)
-          VALUES (@owner,@name,@description,@province,@phone,@bank_name,@bank_account,@bank_holder,@shipping_fee,@now)`, { ...f, owner: req.user.id, now: Date.now() }));
+          bank_account=@bank_account, bank_holder=@bank_holder, address=@address, postcode=@postcode, logo=@logo, status='pending' WHERE id=@id`, { ...f, id: req.shop.id })
+      : db.run(`INSERT INTO shops (owner_id,name,description,province,phone,bank_name,bank_account,bank_holder,address,postcode,logo,created_at)
+          VALUES (@owner,@name,@description,@province,@phone,@bank_name,@bank_account,@bank_holder,@address,@postcode,@logo,@now)`, { ...f, owner: req.user.id, now: Date.now() }));
       await news.notifyAdmins('/admin/shops', 'มีร้านใหม่สมัคร: {0} รออนุมัติ', f.name);
     }));
   } catch (e) {
