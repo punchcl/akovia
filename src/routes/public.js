@@ -2,7 +2,7 @@ const router = require('express').Router();
 const { db } = require('../db');
 const m = require('../market');
 const auth = require('../auth');
-const { text, need, shopFields, uniqueName } = require('../form');
+const { text, need, pinField, shopFields, uniqueName } = require('../form');
 const { receiveSlip, receiveLogo, saveImages, saveLogo, sendImage } = require('../uploads');
 const { feeRange } = require('../shipping');
 const { isProvince } = require('../provinces');
@@ -68,7 +68,7 @@ router.get('/products/:id', async (req, res, next) => {
 router.get('/trust', async (req, res) => res.page('public/trust', 'การคุ้มครองผู้ซื้อ'));
 
 router.get('/shops/:id', async (req, res, next) => {
-  const s = await db.get("SELECT id, name, description, province, address, postcode, logo, created_at FROM shops WHERE id = ? AND status = 'approved'", req.params.id);
+  const s = await db.get("SELECT id, name, description, province, address, postcode, pin, logo, created_at FROM shops WHERE id = ? AND status = 'approved'", req.params.id);
   if (!s) return next();
   return res.page('public/shop', s.name, { s, products: await db.all(`SELECT ${CARD} ${LISTING} AND s.id = ? ORDER BY p.id DESC`, s.id) });
 });
@@ -100,7 +100,7 @@ router.post('/checkout/quote', auth.requireUser, async (req, res) => checkoutPag
 router.post('/checkout', auth.requireUser, async (req, res) => {
   let code;
   try {
-    const to = { recipient: need(req.body, 'recipient', 'ชื่อผู้รับ', 100), phone: need(req.body, 'phone', 'เบอร์โทร', 20), address: need(req.body, 'address', 'ที่อยู่จัดส่ง', 500), province: req.body.province };
+    const to = { recipient: need(req.body, 'recipient', 'ชื่อผู้รับ', 100), phone: need(req.body, 'phone', 'เบอร์โทร', 20), address: need(req.body, 'address', 'ที่อยู่จัดส่ง', 500), province: req.body.province, pin: pinField(req.body) };
     if (!isProvince(to.province)) throw new UserError('กรุณาเลือกจังหวัดจากรายการ');
     if (!/^[\d\s+-]{9,20}$/.test(to.phone)) throw new UserError('เบอร์โทรไม่ถูกต้อง');
     code = await m.placeOrder(req.user.id, req.cart, to, Number(req.body.total));
@@ -192,9 +192,9 @@ router.post('/sell', auth.requireUser, receiveLogo, async (req, res) => {
       f.logo = await saveLogo(req, req.shop?.logo);
       await (req.shop
       ? db.run(`UPDATE shops SET name=@name, description=@description, province=@province, phone=@phone, bank_name=@bank_name,
-          bank_account=@bank_account, bank_holder=@bank_holder, address=@address, postcode=@postcode, logo=@logo, status='pending' WHERE id=@id`, { ...f, id: req.shop.id })
-      : db.run(`INSERT INTO shops (owner_id,name,description,province,phone,bank_name,bank_account,bank_holder,address,postcode,logo,created_at)
-          VALUES (@owner,@name,@description,@province,@phone,@bank_name,@bank_account,@bank_holder,@address,@postcode,@logo,@now)`, { ...f, owner: req.user.id, now: Date.now() }));
+          bank_account=@bank_account, bank_holder=@bank_holder, address=@address, postcode=@postcode, logo=@logo, pin=@pin, status='pending' WHERE id=@id`, { ...f, id: req.shop.id })
+      : db.run(`INSERT INTO shops (owner_id,name,description,province,phone,bank_name,bank_account,bank_holder,address,postcode,logo,pin,created_at)
+          VALUES (@owner,@name,@description,@province,@phone,@bank_name,@bank_account,@bank_holder,@address,@postcode,@logo,@pin,@now)`, { ...f, owner: req.user.id, now: Date.now() }));
       await news.notifyAdmins('/admin/shops', 'มีร้านใหม่สมัคร: {0} รออนุมัติ', f.name);
     }));
   } catch (e) {

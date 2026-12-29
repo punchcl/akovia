@@ -51,7 +51,7 @@ async function priceCart(cart, province) {
     varies: products.some((p) => Object.keys(rates(p)).length > 0) };
 }
 
-const placeOrder = (userId, cart, { recipient, phone, address, province }, expectedTotal) => db.tx(async () => {
+const placeOrder = (userId, cart, { recipient, phone, address, province, pin = '' }, expectedTotal) => db.tx(async () => {
   const priced = await priceCart(cart, province);
   if (!priced.groups.length) throw new UserError('ไม่มีสินค้าที่สั่งซื้อได้ในตะกร้า');
   if (priced.total !== expectedTotal) throw new UserError('ราคาหรือจำนวนสินค้าเปลี่ยนไป กรุณาตรวจสอบยอดอีกครั้งก่อนยืนยัน');
@@ -59,8 +59,8 @@ const placeOrder = (userId, cart, { recipient, phone, address, province }, expec
 
   const now = Date.now();
   const code = 'AK' + crypto.randomBytes(5).toString('hex').toUpperCase();
-  const { id: orderId } = await db.run(`INSERT INTO orders (code,user_id,recipient,phone,address,total,expires_at,created_at)
-    VALUES (?,?,?,?,?,?,?,?) RETURNING id`, code, userId, recipient, phone, province ? `${address}\n${province}` : address, priced.total, now + PAY_WINDOW, now);
+  const { id: orderId } = await db.run(`INSERT INTO orders (code,user_id,recipient,phone,address,pin,total,expires_at,created_at)
+    VALUES (?,?,?,?,?,?,?,?,?) RETURNING id`, code, userId, recipient, phone, province ? `${address}\n${province}` : address, pin, priced.total, now + PAY_WINDOW, now);
   const fallback = await defaultRate();
   for (const g of priced.groups) {
     const bps = g.bps ?? fallback;

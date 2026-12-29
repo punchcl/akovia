@@ -121,3 +121,4 @@ th{font-size:.88rem;color:var(--soft);font-weight:400;text-align:left}th,td{padd
 .rates{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-top:12px}.rates label{font-weight:400;font-size:.9rem;align-content:end}
 @media (scripting:enabled){.nojs{display:none}}
 .cols{align-items:start}.cols>label{align-content:start}
+.pin{display:grid;gap:8px}.pin small{color:var(--soft)}.map{height:340px;border:1px solid var(--line);border-radius:4px;z-index:0}@media (scripting:none){.pin{display:none}}

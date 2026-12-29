@@ -15,10 +15,18 @@ function hundredths(v, label, { min = 0, max = 1e9 } = {}) {
   if (!/^\d+(\.\d{1,2})?$/.test(s) || n < min || n > max) throw new UserError('{0}ไม่ถูกต้อง', label);
   return n;
 }
+// A place marked on the map: "lat,lng" inside Thailand, or nothing.
+function pinField(b) {
+  const s = text(b.pin, 40);
+  if (!s) return '';
+  const [, lat, lng] = (/^(\d{1,2}\.\d{1,8}),(\d{2,3}\.\d{1,8})$/.exec(s) || []).map(Number);
+  if (!(lat >= 5.5 && lat <= 20.6 && lng >= 97.2 && lng <= 105.8)) throw new UserError('หมุดต้องอยู่ในประเทศไทย');
+  return s;
+}
 function shopFields(b) {
   const f = {
     name: need(b, 'name', 'ชื่อร้าน', 60), description: text(b.description, 1000), province: text(b.province),
-    address: need(b, 'address', 'ที่อยู่ร้าน', 300), postcode: text(b.postcode),
+    address: need(b, 'address', 'ที่อยู่ร้าน', 300), postcode: text(b.postcode), pin: pinField(b),
     phone: need(b, 'phone', 'เบอร์โทร', 20), bank_name: text(b.bank_name),
     bank_account: need(b, 'bank_account', 'เลขที่บัญชี', 20).replace(/[-\s]/g, ''), bank_holder: need(b, 'bank_holder', 'ชื่อบัญชี', 100),
   };
@@ -49,4 +57,4 @@ const uniqueName = async (fn) => {
     throw e;
   }
 };
-module.exports = { text, need, hundredths, shopFields, shippingFields, shippingForm, uniqueName };
+module.exports = { text, need, hundredths, pinField, shopFields, shippingFields, shippingForm, uniqueName };

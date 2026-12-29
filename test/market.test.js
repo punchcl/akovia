@@ -243,6 +243,32 @@ test('shipping follows the province, and further pieces of the same product', as
   await db.run('UPDATE products SET active = 0 WHERE id = ?', p.id);
 });
 
+test('pins are optional, stay in Thailand, and open in Google Maps', async () => {
+  const { s1, buyer, other } = people;
+  const link = 'https://www.google.com/maps/search/?api=1&amp;query=13.756300%2C100.501800';
+  const save = (pin) => { const f = shopForm('ร้านหนึ่ง'); f.set('pin', pin); return s1.post('/seller/settings', f); };
+  assert.ok(!(await buyer.get('/shops/1')).text.includes('google.com/maps'));
+  for (const bad of ['48.8566,2.3522', '35.676200,139.650300', '"><script>', '13.7']) assert.match((await save(bad)).text, /หมุดต้องอยู่ในประเทศไทย/);
+  assert.equal((await save('13.756300,100.501800')).status, 303);
+  assert.ok((await buyer.get('/shops/1')).text.includes(link));
+  assert.match((await s1.get('/seller/settings')).text, /name="pin" value="13.756300,100.501800"/);
+
+  const p = await db.get('SELECT * FROM products WHERE shop_id = 1 AND active = 1 ORDER BY id LIMIT 1');
+  await db.run('UPDATE products SET stock = stock + 1 WHERE id = ?', p.id);
+  await other.post('/cart', { product_id: p.id, qty: 1, mode: 'add' });
+  const to = { recipient: 'ข', phone: '0899999999', address: 'บ้าน', province: 'ตาก', pin: '13.756300,100.501800' };
+  const quote = (await other.post('/checkout/quote', to)).text;
+  assert.match(quote, /name="pin" value="13.756300,100.501800"/, 'kept when the province changes');
+  await other.post('/checkout', { ...to, total: /name="total" value="(\d+)"/.exec(quote)[1] });
+  const o = await lastOrder();
+  assert.equal(o.pin, to.pin);
+  assert.ok((await other.get('/orders/' + o.code)).text.includes(link));
+  await other.post(`/orders/${o.code}/slip`, slip());
+  assert.ok((await s1.get('/seller/orders')).text.includes(link));
+  await m.rejectPayment(o.id);
+  await m.cancelUnpaid(o.id);
+});
+
 test('a shop page shows its address and logo, never its phone or bank', async () => {
   const { s1, buyer } = people;
   const page = (await buyer.get('/shops/1')).text;

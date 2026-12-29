@@ -31,18 +31,20 @@ const helpers = {
   SITE, SLOGAN, CATEGORIES, LANGS,
   baht: (satang) => '฿' + money.format(satang / 100),
   pct: (bps) => money.format(bps / 100) + '%',
+  mapUrl: (pin) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(pin),
   img: (p) => p.image || `/art/${p.art}.svg`,
 };
 
 app.use((req, res, next) => {
   res.set({
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
   });
   next();
 });
 app.get('/healthz', (req, res) => res.send('ok')); // for the host; does not wake the database
 app.use(express.static(path.join(root, 'public')));
+app.use('/leaflet', express.static(path.join(root, 'node_modules/leaflet/dist'), { maxAge: '30d' }));
 app.use('/fonts', express.static(path.join(root, 'node_modules/@fontsource/ibm-plex-sans-thai/files'), { maxAge: '30d' }));
 
 // CSRF defence: browsers always send Origin on POST, and it must be this site.

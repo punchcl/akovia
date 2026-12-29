@@ -79,7 +79,7 @@ router.post('/products/:id/toggle', own, async (req, res) => res.act('/seller/pr
 
 // ---- orders
 router.get('/orders', async (req, res) => {
-  const orders = await db.all(`SELECT so.*, o.code, o.created_at, o.payment_status, o.total, o.money_missing, o.paid_at, o.recipient, o.phone, o.address FROM shop_orders so JOIN orders o ON o.id = so.order_id
+  const orders = await db.all(`SELECT so.*, o.code, o.created_at, o.payment_status, o.total, o.money_missing, o.paid_at, o.recipient, o.phone, o.address, o.pin FROM shop_orders so JOIN orders o ON o.id = so.order_id
     WHERE shop_id = ? AND (so.status NOT IN ('awaiting','cancelled') OR o.payment_status = 'review') ORDER BY so.status = 'awaiting' DESC, so.status = 'to_ship' DESC, so.id DESC LIMIT 200`, req.shop.id);
   for (const o of orders) o.items = await db.all('SELECT * FROM order_items WHERE shop_order_id = ?', o.id);
   return res.page('seller/orders', 'คำสั่งซื้อ', { orders });
@@ -112,7 +112,7 @@ router.post('/settings', receiveLogo, async (req, res) => {
     await uniqueName(() => db.tx(async () => {
       f.logo = await saveLogo(req, req.shop.logo);
       await db.run(`UPDATE shops SET name=@name, description=@description, province=@province, phone=@phone, bank_name=@bank_name,
-      bank_account=@bank_account, bank_holder=@bank_holder, address=@address, postcode=@postcode, logo=@logo WHERE id=@id`, { ...f, id: req.shop.id });
+      bank_account=@bank_account, bank_holder=@bank_holder, address=@address, postcode=@postcode, logo=@logo, pin=@pin WHERE id=@id`, { ...f, id: req.shop.id });
     }));
   } catch (e) {
     if (!(e instanceof UserError)) throw e;

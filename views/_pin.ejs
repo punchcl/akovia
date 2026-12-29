@@ -1,0 +1,5 @@
+<div class="pin" data-pin data-label="<%= label %>" data-far="ซูมเข้าไปใกล้ ๆ ก่อน แล้วแตะตำแหน่งให้ตรงจุด" data-set="ปักหมุดแล้ว ลากหมุดเพื่อขยับได้" data-denied="หาตำแหน่งไม่ได้ กรุณาอนุญาตให้เว็บใช้ตำแหน่ง หรือแตะบนแผนที่แทน" data-finding="กำลังหาตำแหน่ง">
+<input type="hidden" name="pin" value="<%= v.pin || '' %>"><strong><%= label %></strong><small>ซูมแผนที่แล้วแตะตรงจุดที่ต้องการ หรือกดปุ่มใช้ตำแหน่งปัจจุบันถ้าคุณอยู่ที่นั่น</small>
+<div class="map" data-map></div><p class="small" data-status role="status"></p>
+<div class="row"><button type="button" class="btn sm line" data-here>ใช้ตำแหน่งปัจจุบัน</button><a data-google target="_blank" rel="noopener" hidden>ตรวจใน Google Maps</a><button type="button" class="linkbtn" data-clear hidden>ลบหมุด</button></div>
+<link rel="stylesheet" href="/leaflet/leaflet.css"><script src="/leaflet/leaflet.js" defer></script><script src="/pin.js" defer></script></div>

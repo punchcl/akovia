@@ -440,5 +440,19 @@
  "รหัสไปรษณีย์ต้องเป็นตัวเลข 5 หลัก": "The postcode must be 5 digits",
  "ค่าส่งรายจังหวัด": "Shipping fee by province",
  "ค่าส่งชิ้นถัดไป": "Shipping for each further piece",
- "กรุณาใส่โลโก้ร้านหรือรูปผู้ขาย": "Please add your shop logo or a photo of the seller"
+ "กรุณาใส่โลโก้ร้านหรือรูปผู้ขาย": "Please add your shop logo or a photo of the seller",
+ "ซูมเข้าไปใกล้ ๆ ก่อน แล้วแตะตำแหน่งให้ตรงจุด": "Zoom in closer first, then tap the exact spot.",
+ "ปักหมุดแล้ว ลากหมุดเพื่อขยับได้": "Pin placed. Drag it to adjust.",
+ "หาตำแหน่งไม่ได้ กรุณาอนุญาตให้เว็บใช้ตำแหน่ง หรือแตะบนแผนที่แทน": "We could not find your location. Allow location access, or tap the map instead.",
+ "กำลังหาตำแหน่ง": "Finding your location",
+ "ซูมแผนที่แล้วแตะตรงจุดที่ต้องการ หรือกดปุ่มใช้ตำแหน่งปัจจุบันถ้าคุณอยู่ที่นั่น": "Zoom in and tap the spot, or use your current location if you are there now.",
+ "ใช้ตำแหน่งปัจจุบัน": "Use my current location",
+ "ตรวจใน Google Maps": "Check in Google Maps",
+ "ลบหมุด": "Remove pin",
+ "ปักหมุดร้าน (ไม่บังคับ)": "Pin your shop (optional)",
+ "ทุกคนที่เข้าเว็บจะเห็นหมุดร้านในหน้าร้าน": "Everyone can see this pin on your shop page.",
+ "ปักหมุดที่จัดส่ง (ไม่บังคับ)": "Pin the delivery spot (optional)",
+ "เฉพาะร้านที่คุณสั่งซื้อและผู้ดูแลเว็บที่เห็นหมุดนี้": "Only the shops you order from and the site admin can see this pin.",
+ "เปิดหมุดใน Google Maps": "Open pin in Google Maps",
+ "หมุดต้องอยู่ในประเทศไทย": "The pin must be in Thailand."
 }

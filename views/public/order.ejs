@@ -8,7 +8,7 @@
   <details><summary>สินค้ามีปัญหา</summary><form class="fields" method="post" action="/orders/<%= o.code %>/<%= p.id %>/dispute"><label>เล่าปัญหาที่พบ<textarea name="note" required></textarea></label><button class="btn bad">แจ้งปัญหา</button></form></details>
   <p class="small soft">หากไม่แจ้งปัญหาภายใน 7 วันหลังจัดส่ง ระบบจะปิดรายการให้อัตโนมัติ</p><% } %></section><% }) %>
   <section><h3>จัดส่งถึง</h3><p class="pre"><%= o.recipient %> · <%= o.phone %>
-<%= o.address %></p></section></div>
+<%= o.address %></p><% if (o.pin) { %><a href="<%= mapUrl(o.pin) %>" target="_blank" rel="noopener">เปิดหมุดใน Google Maps</a><% } %></section></div>
 <aside class="panel stack paybox"><div class="row between"><h2>การชำระเงิน</h2><%- badge(o.payment_status) %></div><div class="sum total"><span>ยอดรวม</span><span><%= baht(o.total) %></span></div>
 <% if (o.payment_status === 'awaiting') { %><% if (o.payment_note) { %><p class="error">สลิปไม่ผ่าน: <%= t(o.payment_note) %></p><% } %>
   <% if (qr) { %><img class="qr" src="<%= qr %>" alt="คิวอาร์พร้อมเพย์ ยอด <%= baht(o.total) %>"><p class="small">สแกนด้วยแอปธนาคาร ยอดเงินถูกใส่ไว้แล้ว</p><% } %>

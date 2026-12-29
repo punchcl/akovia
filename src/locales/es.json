@@ -351,5 +351,19 @@
  "รหัสไปรษณีย์ต้องเป็นตัวเลข 5 หลัก": "El código postal debe tener 5 dígitos",
  "ค่าส่งรายจังหวัด": "Envío por provincia",
  "ค่าส่งชิ้นถัดไป": "Envío por unidad adicional",
- "กรุณาใส่โลโก้ร้านหรือรูปผู้ขาย": "Añade el logotipo de la tienda o una foto del vendedor"
+ "กรุณาใส่โลโก้ร้านหรือรูปผู้ขาย": "Añade el logotipo de la tienda o una foto del vendedor",
+ "ซูมเข้าไปใกล้ ๆ ก่อน แล้วแตะตำแหน่งให้ตรงจุด": "Acerca primero el mapa y luego toca el punto exacto.",
+ "ปักหมุดแล้ว ลากหมุดเพื่อขยับได้": "Marcador colocado. Arrástralo para ajustarlo.",
+ "หาตำแหน่งไม่ได้ กรุณาอนุญาตให้เว็บใช้ตำแหน่ง หรือแตะบนแผนที่แทน": "No pudimos encontrar tu ubicación. Permite el acceso o toca el mapa.",
+ "กำลังหาตำแหน่ง": "Buscando tu ubicación",
+ "ซูมแผนที่แล้วแตะตรงจุดที่ต้องการ หรือกดปุ่มใช้ตำแหน่งปัจจุบันถ้าคุณอยู่ที่นั่น": "Acerca el mapa y toca el punto, o usa tu ubicación actual si estás allí.",
+ "ใช้ตำแหน่งปัจจุบัน": "Usar mi ubicación actual",
+ "ตรวจใน Google Maps": "Comprobar en Google Maps",
+ "ลบหมุด": "Quitar marcador",
+ "ปักหมุดร้าน (ไม่บังคับ)": "Marca tu tienda (opcional)",
+ "ทุกคนที่เข้าเว็บจะเห็นหมุดร้านในหน้าร้าน": "Todos pueden ver este marcador en la página de tu tienda.",
+ "ปักหมุดที่จัดส่ง (ไม่บังคับ)": "Marca el lugar de entrega (opcional)",
+ "เฉพาะร้านที่คุณสั่งซื้อและผู้ดูแลเว็บที่เห็นหมุดนี้": "Solo las tiendas a las que compras y el administrador ven este marcador.",
+ "เปิดหมุดใน Google Maps": "Abrir en Google Maps",
+ "หมุดต้องอยู่ในประเทศไทย": "El marcador debe estar en Tailandia."
 }

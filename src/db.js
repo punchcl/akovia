@@ -132,6 +132,9 @@ const SCHEMA = [
   "ALTER TABLE shops ADD COLUMN IF NOT EXISTS address TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE shops ADD COLUMN IF NOT EXISTS postcode TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE shops ADD COLUMN IF NOT EXISTS logo TEXT NOT NULL DEFAULT ''",
+  // "lat,lng" marked on a map, or empty.
+  "ALTER TABLE shops ADD COLUMN IF NOT EXISTS pin TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE orders ADD COLUMN IF NOT EXISTS pin TEXT NOT NULL DEFAULT ''",
   // Shipping is set per product, see shipping.js. NULL fee = a product from before that, which uses shops.shipping_fee.
   'ALTER TABLE products ADD COLUMN IF NOT EXISTS shipping_fee BIGINT CHECK (shipping_fee >= 0)',
   'ALTER TABLE products ADD COLUMN IF NOT EXISTS shipping_extra BIGINT CHECK (shipping_extra >= 0)',
